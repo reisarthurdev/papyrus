@@ -370,14 +370,15 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     }
 
     override fun bookOptions(book: Book) {
-        val items = arrayOf("Renomear", "Reimportar (refazer a formatação)", "Excluir o arquivo do aparelho")
+        val items = arrayOf("Renomear", "Estante", "Reimportar (refazer a formatação)", "Excluir o arquivo do aparelho")
         alert(isNightMode())
             .setTitle(book.title)
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> showRename(book)
-                    1 -> LibraryManager.reimport(this, book.id)
-                    2 -> confirmDelete(book)
+                    1 -> chooseShelf(book)
+                    2 -> LibraryManager.reimport(this, book.id)
+                    3 -> confirmDelete(book)
                 }
             }
             .show()
@@ -387,6 +388,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     override fun bookMenu(anchor: View, book: Book) {
         showM3Menu(anchor, isNightMode(), listOf(
             MenuEntry(R.drawable.ic_text, "Renomear") { showRename(book) },
+            MenuEntry(R.drawable.ic_shelves, "Estante") { chooseShelf(book) },
             MenuEntry(R.drawable.ic_refresh, "Reimportar") { LibraryManager.reimport(this, book.id) },
             MenuEntry(R.drawable.ic_close, "Excluir") { confirmDelete(book) },
         ))
@@ -429,6 +431,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
     override fun shelfMenu(anchor: View, shelf: Shelf) {
         showM3Menu(anchor, isNightMode(), listOf(
+            MenuEntry(R.drawable.ic_add, "Adicionar livros") { chooseBooks(shelf) },
             MenuEntry(R.drawable.ic_text, "Renomear") {
                 prompt("Renomear estante", null, shelf.name) { name -> Bg.load({ db.renameShelf(shelf.id, name) }) { reload() } }
             },
@@ -441,6 +444,54 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
                     .show()
             },
         ))
+    }
+
+    /** Lista de livros com caixas de marcar: marcados ficam nesta estante, desmarcados saem dela. */
+    private fun chooseBooks(shelf: Shelf) {
+        val books = data.books.filter { it.status == BookStatus.READY }
+        if (books.isEmpty()) return
+        val boxes = books.map { book ->
+            android.widget.CheckBox(this).apply {
+                text = book.title
+                textSize = 15f
+                setTextColor(colors.onSurface)
+                buttonTintList = android.content.res.ColorStateList.valueOf(colors.primary)
+                isChecked = data.shelfOf[book.id] == shelf.id
+                setPadding(dp(8), dp(10), 0, dp(10))
+            }
+        }
+        val list = vertical().apply { setPadding(dp(16), 0, dp(16), 0); boxes.forEach { addView(it) } }
+        val scroll = ScrollView(this).noScrollbars().apply { addView(list) }
+        // a lista rola dentro do diálogo sem empurrar os botões para fora da tela
+        val box = FrameLayout(this).apply {
+            addView(scroll, FrameLayout.LayoutParams(-1, minOf(dp(56) * books.size, resources.displayMetrics.heightPixels / 2)))
+        }
+        alert(isNightMode())
+            .setTitle("Livros em \"${shelf.name}\"")
+            .setView(box)
+            .setPositiveButton("Salvar") { _, _ ->
+                Bg.load({
+                    books.forEachIndexed { i, book ->
+                        val inShelf = data.shelfOf[book.id] == shelf.id
+                        if (boxes[i].isChecked != inShelf) db.setShelf(book.id, if (boxes[i].isChecked) shelf.id else null)
+                    }
+                }) { reload() }
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    /** Escolher a estante de um livro pelo menu dele (na Biblioteca). */
+    private fun chooseShelf(book: Book) {
+        if (data.shelves.isEmpty()) {
+            Toast.makeText(this, "Crie uma estante na aba Estantes primeiro.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val names = data.shelves.map { it.name } + "Nenhuma"
+        alert(isNightMode())
+            .setTitle("Estante de \"${book.title}\"")
+            .setItems(names.toTypedArray()) { _, which -> moveToShelf(book.id, data.shelves.getOrNull(which)?.id) }
+            .show()
     }
 
     override fun moveToShelf(bookId: Long, shelfId: Long?) {

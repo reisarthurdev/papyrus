@@ -86,7 +86,7 @@ class HomeScreenTest {
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertTrue("deslizar não trocou de aba", pager.current == 1)
         assertTrue(texts[0].contains("Continuar lendo") && texts[0].contains("Dom Casmurro"))
-        assertTrue(texts[1].contains("Filosofia") && texts[1].contains("Sem estante"))
+        assertTrue(texts[1].contains("Filosofia") && texts[1].contains("Nova estante") && !texts[1].contains("Sem estante"))
         assertTrue(texts[2].contains("Sócrates perguntava") && texts[2].contains("Uma breve história da filosofia"))
     }
 

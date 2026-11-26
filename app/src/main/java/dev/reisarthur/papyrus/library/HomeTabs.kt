@@ -35,6 +35,7 @@ import dev.reisarthur.papyrus.ui.roundRect
 import dev.reisarthur.papyrus.ui.text
 import dev.reisarthur.papyrus.ui.vertical
 import dev.reisarthur.papyrus.ui.weight
+import kotlin.math.abs
 import dev.reisarthur.papyrus.ui.noScrollbars
 
 /** Tudo que as abas mostram, carregado de uma vez do banco. */
@@ -268,62 +269,56 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 }
 
 // =====================================================================================
-// Estantes: prateleiras criadas pelo usuário; arrastar uma capa para outra estante move o livro
+// Estantes: carrosséis de capas criados pelo usuário; arrastar uma capa para outra estante move o livro
 // =====================================================================================
+
+/** Altura comum dos avisos de "vazio" (estantes e notas ficam alinhados). */
+internal fun Activity.emptyStateTop() = dp(40)
 
 class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
-    // espaço no fim da lista para o botão "Nova estante" (fixo embaixo) não cobrir a última estante
-    private val content = activity.vertical().apply { setPadding(0, 0, 0, activity.dp(96)) }
+    private val content = activity.vertical().apply { setPadding(0, 0, 0, activity.dp(24)) }
 
-    override val view: View = FrameLayout(activity).apply {
-        addView(ScrollView(activity).noScrollbars().apply {
-            overScrollMode = View.OVER_SCROLL_ALWAYS
-            isVerticalScrollBarEnabled = false
-            addView(content)
-        }, FrameLayout.LayoutParams(-1, -1))
-        // botão fixo na parte de baixo da aba, como um botão flutuante estendido do Material 3
-        addView(newShelfButton(), FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = activity.dp(16)
-        })
+    override val view: View = ScrollView(activity).noScrollbars().apply {
+        overScrollMode = View.OVER_SCROLL_ALWAYS
+        addView(content)
     }
 
     override fun bind(data: HomeData) {
         content.removeAllViews()
-        // sem estantes: a aba é só o botão de criar a primeira (fixo embaixo)
-        if (data.shelves.isEmpty()) return
-        content.addView(activity.text("Segure uma capa e arraste para outra estante para mover o livro.", 13f, colors.onSurfaceVariant).apply {
-            setPadding(activity.dp(20), activity.dp(4), activity.dp(20), activity.dp(8))
-        })
         val ready = data.books.filter { it.status == BookStatus.READY }
         data.shelves.forEach { shelf ->
-            content.addView(section(shelf.name, shelf, ready.filter { data.shelfOf[it.id] == shelf.id }))
+            content.addView(section(shelf, ready.filter { data.shelfOf[it.id] == shelf.id }))
         }
-        content.addView(section("Sem estante", null, ready.filter { it.id !in data.shelfOf }))
+        // "Nova estante" logo depois da última estante (ou sozinho, na altura do aviso das Notas)
+        content.addView(newShelfButton(), LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = if (data.shelves.isEmpty()) activity.emptyStateTop() else activity.dp(4)
+        })
     }
 
+    /** Botão "da cor do fundo": só ícone e texto, com a ondinha do toque. */
     private fun newShelfButton() = activity.horizontal().apply {
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(activity.dp(16), activity.dp(16), activity.dp(20), activity.dp(16))
-        elevation = activity.dpf(3)
-        ripple(colors.stateLayer(colors.onPrimaryContainer), roundRect(colors.primaryContainer, activity.dpf(16)), roundRect(Color.WHITE, activity.dpf(16)))
+        setPadding(activity.dp(16), activity.dp(12), activity.dp(20), activity.dp(12))
+        ripple(colors.stateLayer(colors.primary), mask = roundRect(Color.WHITE, activity.dpf(24)))
         addView(ImageView(activity).apply {
             setImageResource(R.drawable.ic_add)
-            setColorFilter(colors.onPrimaryContainer)
-        }, LinearLayout.LayoutParams(activity.dp(24), activity.dp(24)).apply { marginEnd = activity.dp(12) })
-        addView(activity.text("Nova estante", 15f, colors.onPrimaryContainer))
+            setColorFilter(colors.primary)
+        }, LinearLayout.LayoutParams(activity.dp(22), activity.dp(22)).apply { marginEnd = activity.dp(10) })
+        addView(activity.text("Nova estante", 15f, colors.primary))
         setOnClickListener { host.newShelf() }
     }
 
-    /** Uma prateleira: nome + quantidade, capas numa tábua rolável. Recebe capas arrastadas. */
-    private fun section(name: String, shelf: Shelf?, books: List<Book>): View {
-        val box = activity.vertical().apply { setPadding(activity.dp(16), activity.dp(8), activity.dp(16), activity.dp(16)) }
+    /** Uma estante: nome + quantidade + ⋮, e um carrossel de capas. Recebe capas arrastadas. */
+    private fun section(shelf: Shelf, books: List<Book>): View {
+        val box = activity.vertical().apply { setPadding(0, activity.dp(8), 0, activity.dp(20)) }
         val head = activity.horizontal().apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(activity.dp(4), 0, 0, activity.dp(8))
-            addView(activity.text(name, 18f, colors.onSurface).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, weight())
+            setPadding(activity.dp(20), 0, activity.dp(8), activity.dp(8))
+            addView(activity.text(shelf.name, 18f, colors.onSurface).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, weight())
             addView(activity.text(if (books.size == 1) "1 livro" else "${books.size} livros", 14f, colors.onSurfaceVariant))
-            if (shelf != null) addView(ImageView(activity).apply {
+            addView(ImageView(activity).apply {
                 setImageResource(R.drawable.ic_more)
                 setColorFilter(colors.onSurfaceVariant)
                 setPadding(activity.dp(10), activity.dp(10), activity.dp(10), activity.dp(10))
@@ -333,34 +328,27 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         }
         box.addView(head)
 
-        val plankColor = colors.surfaceContainerHigh
-        val plank = activity.vertical().apply { background = roundRect(plankColor, activity.dpf(16)) }
-        val row = activity.horizontal().apply { setPadding(activity.dp(12), activity.dp(12), activity.dp(12), activity.dp(12)) }
         if (books.isEmpty()) {
-            row.addView(activity.text("Arraste livros para cá", 14f, colors.onSurfaceVariant).apply {
-                gravity = Gravity.CENTER
-                minHeight = activity.dp(96)
-            }, LinearLayout.LayoutParams(-1, -2))
+            box.addView(activity.text("Nenhum livro. Toque em ⋮ para adicionar.", 14f, colors.onSurfaceVariant).apply {
+                setPadding(activity.dp(20), activity.dp(8), activity.dp(20), activity.dp(8))
+            })
+        } else {
+            val row = activity.horizontal().apply { setPadding(activity.dp(16), activity.dp(4), activity.dp(6), activity.dp(8)) }
+            books.forEach { book -> row.addView(shelfCover(book)) }
+            box.addView(Carousel(activity).noScrollbars().apply {
+                overScrollMode = View.OVER_SCROLL_ALWAYS
+                clipToPadding = false
+                addView(row)
+            })
         }
-        books.forEach { book -> row.addView(shelfCover(book)) }
-        plank.addView(HorizontalScrollView(activity).noScrollbars().apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_ALWAYS
-            isFillViewport = true
-            addView(row)
-        })
-        // borda da tábua: dá a cara de prateleira
-        plank.addView(View(activity).apply { background = roundRect(colors.outlineVariant, activity.dpf(3)) },
-            LinearLayout.LayoutParams(-1, activity.dp(6)).apply { setMargins(activity.dp(8), 0, activity.dp(8), activity.dp(6)) })
-        box.addView(plank, LinearLayout.LayoutParams(-1, -2))
 
-        // destino do arraste: a estante inteira (cabeçalho + tábua)
-        box.setOnDragListener { _, e ->
+        // destino do arraste: a estante inteira (nome + capas) acende enquanto a capa está sobre ela
+        box.setOnDragListener { v, e ->
             when (e.action) {
                 DragEvent.ACTION_DRAG_STARTED -> e.localState is Long
-                DragEvent.ACTION_DRAG_ENTERED -> { plank.background = roundRect(colors.secondaryContainer, activity.dpf(16)); true }
-                DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> { plank.background = roundRect(plankColor, activity.dpf(16)); true }
-                DragEvent.ACTION_DROP -> { host.moveToShelf(e.localState as Long, shelf?.id); true }
+                DragEvent.ACTION_DRAG_ENTERED -> { v.background = roundRect(colors.secondaryContainer, activity.dpf(20)); true }
+                DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> { v.background = null; true }
+                DragEvent.ACTION_DROP -> { host.moveToShelf(e.localState as Long, shelf.id); true }
                 else -> true
             }
         }
@@ -368,8 +356,8 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
     }
 
     private fun shelfCover(book: Book): View {
-        val w = activity.dp(84)
-        return host.covers.newView(activity.dpf(6), colors.surfaceContainerHighest).apply {
+        val w = activity.dp(104)
+        return host.covers.newView(activity.dpf(10), colors.surfaceContainerHighest).apply {
             elevation = activity.dpf(2)
             host.covers.bind(this, book)
             contentDescription = book.title
@@ -381,6 +369,41 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
                 v.startDragAndDrop(ClipData.newPlainText("livro", book.title), View.DragShadowBuilder(v), book.id, 0)
                 true
             }
+        }
+    }
+
+    /**
+     * Carrossel: rola livre com o dedo e, quando para, encaixa na capa mais próxima
+     * (nenhuma capa fica cortada no começo da fileira).
+     */
+    private class Carousel(context: Context) : HorizontalScrollView(context) {
+        private var touching = false
+        private val snap = Runnable { snapToNearest() }
+
+        override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> touching = true
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { touching = false; scheduleSnap() }
+            }
+            return super.onTouchEvent(e)
+        }
+
+        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+            super.onScrollChanged(l, t, oldl, oldt)
+            if (!touching) scheduleSnap() // ainda deslizando pelo impulso: encaixa quando parar
+        }
+
+        private fun scheduleSnap() {
+            removeCallbacks(snap)
+            postDelayed(snap, 90)
+        }
+
+        private fun snapToNearest() {
+            val row = getChildAt(0) as? ViewGroup ?: return
+            if (row.childCount == 0 || !canScrollHorizontally(1) && scrollX > 0) return // no fim: fica no fim
+            val target = (0 until row.childCount).map { row.getChildAt(it).left - row.paddingLeft }
+                .minByOrNull { abs(it - scrollX) } ?: return
+            if (target != scrollX) smoothScrollTo(target, 0)
         }
     }
 }
@@ -396,7 +419,7 @@ class NotesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
     private val adapter = NotesAdapter()
     private val empty = activity.text("Nenhuma nota ainda.", 15f, colors.onSurfaceVariant).apply {
         gravity = Gravity.CENTER
-        setPadding(activity.dp(32), activity.dp(48), activity.dp(32), activity.dp(32))
+        setPadding(activity.dp(32), 0, activity.dp(32), 0)
     }
     private val list = ListView(activity).noScrollbars().apply {
         overScrollMode = View.OVER_SCROLL_ALWAYS
@@ -414,7 +437,8 @@ class NotesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
     override val view: View = FrameLayout(activity).apply {
         addView(list)
-        addView(empty, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        // mesma altura e mesmo centro do botão "Nova estante" na aba Estantes vazia
+        addView(empty, FrameLayout.LayoutParams(-1, activity.dp(46), Gravity.TOP).apply { topMargin = activity.emptyStateTop() })
     }
 
     override fun bind(data: HomeData) {
