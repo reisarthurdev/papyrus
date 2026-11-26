@@ -224,6 +224,10 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
                 // a ondinha do toque fica só dentro da pílula (não enche o item inteiro) e acende
                 // quando o item é pressionado em qualquer ponto
                 ripple(colors.stateLayer(colors.onSurface), mask = roundRect(Color.WHITE, dpf(16)))
+                // só desenha a ondinha: o toque é do item. (ripple() deixa a view clicável, e aí a
+                // pílula "engolia" o toque sem fazer nada; só tocar no texto trocava de aba)
+                isClickable = false
+                isFocusable = false
                 isDuplicateParentStateEnabled = true
             }
             val text = text(label, 12f, colors.onSurfaceVariant).apply {

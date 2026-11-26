@@ -94,7 +94,7 @@ class HomeScreenTest {
     private fun tap(v: View) {
         val t = android.os.SystemClock.uptimeMillis()
         val x = v.width / 2f
-        val y = v.height / 2f
+        val y = v.height / 3f // na altura da pílula do ícone: o ponto que falhava
         v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0))
         v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 50, android.view.MotionEvent.ACTION_UP, x, y, 0))
     }
