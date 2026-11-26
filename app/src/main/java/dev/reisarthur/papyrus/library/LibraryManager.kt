@@ -11,6 +11,7 @@ import dev.reisarthur.papyrus.data.Prefs
 import dev.reisarthur.papyrus.dict.DictFile
 import dev.reisarthur.papyrus.dict.DictionaryImporter
 import dev.reisarthur.papyrus.epub.EpubImporter
+import dev.reisarthur.papyrus.epub.TxtImporter
 import dev.reisarthur.papyrus.pdf.PdfImporter
 import dev.reisarthur.papyrus.util.Bg
 import dev.reisarthur.papyrus.util.TextUtil
@@ -65,9 +66,17 @@ object LibraryManager {
         }
     }
 
+    /** Formato pelo nome do arquivo; null = não é livro. */
+    private fun formatOf(name: String): BookFormat? = when (name.substringAfterLast('.', "").lowercase()) {
+        "pdf" -> BookFormat.PDF
+        "epub" -> BookFormat.EPUB
+        "txt" -> BookFormat.TXT
+        else -> null
+    }
+
     private fun syncBooks(context: Context, files: List<FoundFile>) {
         val db = Database.instance
-        val books = files.filter { it.name.endsWith(".pdf", true) || it.name.endsWith(".epub", true) }
+        val books = files.filter { formatOf(it.name) != null }
         val byKey = db.allBooksIncludingMissing().associateBy { it.key }
         // conserta livros importados antes da correção, que ficaram com o nome da cópia temporária
         byKey.values.filter { PLACEHOLDER_TITLE.matches(it.title) }
@@ -81,8 +90,7 @@ object LibraryManager {
             val existing = byKey[key]
             when {
                 existing == null -> {
-                    val format = if (f.name.endsWith(".pdf", true)) BookFormat.PDF else BookFormat.EPUB
-                    val id = db.insertBook(key, f.uri.toString(), f.name, format)
+                    val id = db.insertBook(key, f.uri.toString(), f.name, formatOf(f.name)!!)
                     if (id > 0) toImport += id to f
                 }
                 existing.status == BookStatus.MISSING || existing.uri != f.uri.toString() -> {
@@ -209,10 +217,10 @@ object LibraryManager {
             context.contentResolver.openInputStream(uri)!!.use { input ->
                 tmp.outputStream().use { input.copyTo(it, 1 shl 16) }
             }
-            val result = if (name.endsWith(".pdf", true)) {
-                PdfImporter(tmp, outDir, name).import(onProgress, parallelism)
-            } else {
-                EpubImporter(tmp, outDir, name).import(onProgress)
+            val result = when (formatOf(name)) {
+                BookFormat.PDF -> PdfImporter(tmp, outDir, name).import(onProgress, parallelism)
+                BookFormat.TXT -> TxtImporter(tmp, outDir, name).import(onProgress)
+                else -> EpubImporter(tmp, outDir, name).import(onProgress)
             }
             db.finishImport(id, result.title, result.author, result.sections)
         } catch (t: Throwable) {

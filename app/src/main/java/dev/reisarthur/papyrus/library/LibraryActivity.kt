@@ -1,30 +1,16 @@
 package dev.reisarthur.papyrus.library
 
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Outline
-import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
-import android.text.Layout
-import android.text.StaticLayout
-import android.text.TextPaint
-import android.util.LruCache
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
-import android.view.ViewOutlineProvider
 import android.view.WindowInsets
-import android.widget.BaseAdapter
 import android.widget.FrameLayout
-import android.widget.ListView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -36,12 +22,12 @@ import dev.reisarthur.papyrus.data.Book
 import dev.reisarthur.papyrus.data.BookFiles
 import dev.reisarthur.papyrus.data.BookStatus
 import dev.reisarthur.papyrus.data.Database
+import dev.reisarthur.papyrus.data.Locator
 import dev.reisarthur.papyrus.data.Prefs
+import dev.reisarthur.papyrus.data.Shelf
 import dev.reisarthur.papyrus.reader.ReaderActivity
-import dev.reisarthur.papyrus.ui.Fonts
 import dev.reisarthur.papyrus.ui.MenuEntry
 import dev.reisarthur.papyrus.ui.alert
-import dev.reisarthur.papyrus.ui.showM3Menu
 import dev.reisarthur.papyrus.ui.appColors
 import dev.reisarthur.papyrus.ui.dp
 import dev.reisarthur.papyrus.ui.dpf
@@ -50,42 +36,51 @@ import dev.reisarthur.papyrus.ui.horizontal
 import dev.reisarthur.papyrus.ui.isNightMode
 import dev.reisarthur.papyrus.ui.oval
 import dev.reisarthur.papyrus.ui.ripple
-import dev.reisarthur.papyrus.ui.spacer
 import dev.reisarthur.papyrus.ui.roundRect
+import dev.reisarthur.papyrus.ui.showM3Menu
 import dev.reisarthur.papyrus.ui.text
 import dev.reisarthur.papyrus.ui.vertical
 import dev.reisarthur.papyrus.ui.weight
 import dev.reisarthur.papyrus.util.Bg
 
 /**
- * Biblioteca: grade de capas com o progresso de leitura, como a aba "Biblioteca" do Play Livros.
+ * Tela inicial, com três abas na barra de baixo (Material 3):
+ * - Biblioteca: livros lidos por último em destaque + todos os livros;
+ * - Estantes: prateleiras do usuário (arrastar capas entre elas);
+ * - Notas: todas as notas escritas, com o livro de origem.
  * Os livros vêm da pasta escolhida pelo usuário; nada é baixado da internet.
  */
-class LibraryActivity : Activity(), LibraryManager.Listener {
+class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
-    private val colors by lazy { appColors }
+    override val colors by lazy { appColors }
+    override val covers by lazy { Covers(this) }
     private val db get() = Database.instance
-    private var books: List<Book> = emptyList()
-    private lateinit var list: ListView
-    private lateinit var dictFooter: TextView
+    private var data = HomeData(emptyList(), emptyList(), emptyMap(), emptyList())
     private lateinit var status: TextView
     private lateinit var statusBar: LinearLayout
+    private lateinit var title: TextView
     private lateinit var empty: LinearLayout
     /** Rolagem em volta da tela vazia: só existe para dar a "esticadinha" ao puxar, como na lista. */
     private lateinit var emptyScroll: ScrollView
-    private val adapter = BookAdapter()
-    private val covers = object : LruCache<String, Bitmap>(16 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
-    }
+    private lateinit var tabFrame: FrameLayout
+    private lateinit var nav: LinearLayout
+    private val tabs by lazy { listOf(LibraryTab(this, this), ShelvesTab(this, this), NotesTab(this, this)) }
+    private var current = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        current = savedInstanceState?.getInt(STATE_TAB) ?: 0
         setContentView(buildViews())
-        loadDictionaryFooter()
+        selectTab(current, animate = false)
         LibraryManager.addListener(this)
         // importação que já estava rodando (app reaberto no meio dela): mostra o progresso atual
         showStatus(LibraryManager.status)
         if (Prefs.libraryTreeUri != null) LibraryManager.scan(this)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_TAB, current)
     }
 
     override fun onResume() {
@@ -99,19 +94,22 @@ class LibraryActivity : Activity(), LibraryManager.Listener {
         LibraryManager.removeListener(this)
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // nas outras abas, voltar leva para a Biblioteca antes de sair
+        if (current != 0) selectTab(0) else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
     override fun onLibraryChanged(status: String?, listChanged: Boolean) {
         showStatus(status)
         if (listChanged) reload()
     }
 
+    /** Lê livros, estantes e notas de uma vez e atualiza as três abas. */
     private fun reload() {
-        Bg.load({ db.books() }) { r ->
-            val fresh = r.getOrDefault(emptyList())
-            // a importação avisa o progresso várias vezes: só redesenha a lista se algo mudou de fato
-            if (fresh != books) {
-                books = fresh
-                adapter.notifyDataSetChanged()
-            }
+        Bg.load({ HomeData(db.books(), db.shelves(), db.shelfOfBooks(), db.notes()) }) { r ->
+            data = r.getOrNull() ?: return@load
+            tabs.forEach { it.bind(data) }
             updateEmptyState()
         }
     }
@@ -121,16 +119,22 @@ class LibraryActivity : Activity(), LibraryManager.Listener {
     private fun buildViews(): View {
         val root = vertical().apply { setBackgroundColor(colors.surface) }
 
-        // barra superior grande do Material 3 (título à esquerda, ações à direita)
-        val bar = horizontal().apply { setPadding(dp(4), dp(8), dp(4), 0) }
-        bar.addView(spacer())
-        bar.addView(icon(R.drawable.ic_refresh) { rescan() }.apply { contentDescription = "Atualizar" })
-        // com uma única opção, o menu ⋮ virou um botão direto
-        bar.addView(icon(R.drawable.ic_folder) { pickFolder() }.apply { contentDescription = "Escolher pasta de livros" })
+        // barra superior: título da aba à esquerda, ⋮ com as ações da biblioteca à direita
+        val bar = horizontal().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), dp(8), dp(4), dp(8))
+        }
+        title = text("Biblioteca", 30f, colors.onSurface)
+        bar.addView(title, weight())
+        lateinit var more: ImageView
+        more = icon(R.drawable.ic_more) {
+            showM3Menu(more, isNightMode(), listOf(
+                MenuEntry(R.drawable.ic_refresh, "Atualizar") { rescan() },
+                MenuEntry(R.drawable.ic_folder, "Escolher pasta de livros") { pickFolder() },
+            ))
+        }.apply { contentDescription = "Mais opções" }
+        bar.addView(more)
         root.addView(bar)
-        root.addView(text("Biblioteca", 30f, colors.onSurface).apply {
-            setPadding(dp(20), dp(4), dp(20), dp(12))
-        })
 
         statusBar = horizontal().apply {
             setPadding(dp(16), dp(10), dp(16), dp(10))
@@ -145,43 +149,30 @@ class LibraryActivity : Activity(), LibraryManager.Listener {
         statusBar.addView(status, weight())
         root.addView(statusBar, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), 0, dp(16), dp(8)) })
 
-        val frame = FrameLayout(this)
-        list = ListView(this).apply {
-            // "esticadinha" ao puxar além do fim (padrão do Android 12+), mesmo com poucos livros
-            overScrollMode = View.OVER_SCROLL_ALWAYS
-            divider = null
-            dividerHeight = 0
-            selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
-            setPadding(dp(12), dp(4), dp(12), dp(24))
-            clipToPadding = false
-            adapter = this@LibraryActivity.adapter
-            setOnItemClickListener { _, _, pos, _ -> open(books[pos]) }
-            setOnItemLongClickListener { _, _, pos, _ -> bookOptions(books[pos]); true }
-        }
-        frame.addView(list)
+        tabFrame = FrameLayout(this)
+        tabs.forEach { tabFrame.addView(it.view, FrameLayout.LayoutParams(-1, -1)) }
         empty = buildEmptyState()
         emptyScroll = ScrollView(this).apply {
             overScrollMode = View.OVER_SCROLL_ALWAYS // estica mesmo sem nada para rolar
             isFillViewport = true                    // ocupa a tela toda: o conteúdo fica centralizado
             isVerticalScrollBarEnabled = false
+            setBackgroundColor(colors.surface)
             addView(FrameLayout(context).apply {
                 addView(empty, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
             }, FrameLayout.LayoutParams(-1, -1))
         }
-        frame.addView(emptyScroll, FrameLayout.LayoutParams(-1, -1))
-        root.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
-        dictFooter = text("", 12f, (colors.onSurfaceVariant and 0x00FFFFFF) or 0x99000000.toInt()).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(6), dp(16), dp(10))
-            visibility = View.GONE
-        }
-        root.addView(dictFooter, LinearLayout.LayoutParams(-1, -2))
+        tabFrame.addView(emptyScroll, FrameLayout.LayoutParams(-1, -1))
+        root.addView(tabFrame, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        // conteúdo desenha atrás das barras do sistema: compensa com padding
+        nav = buildNavBar()
+        root.addView(nav, LinearLayout.LayoutParams(-1, -2))
+
+        // conteúdo desenha atrás das barras do sistema: compensa com padding (a barra de
+        // navegação do app fica sobre a área dos gestos, com a cor dela)
         root.setOnApplyWindowInsetsListener { v, insets ->
             val (top, bottom) = systemBarInsets(insets)
-            v.setPadding(0, top, 0, bottom)
-            list.setPadding(dp(12), dp(4), dp(12), dp(16))
+            v.setPadding(0, top, 0, 0)
+            nav.setPadding(0, dp(12), 0, dp(16) + bottom)
             insets
         }
         if (Build.VERSION.SDK_INT >= 30) {
@@ -193,8 +184,64 @@ class LibraryActivity : Activity(), LibraryManager.Listener {
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
                 (if (isNightMode()) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
         }
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(colors.surface))
         return root
+    }
+
+    // ---------------- Barra de navegação (abas) ----------------
+
+    private class NavItem(val indicator: FrameLayout, val icon: ImageView, val label: TextView)
+    private val navItems = ArrayList<NavItem>()
+
+    /** Barra de navegação do Material 3: ícone dentro de uma "pílula" que acende na aba ativa. */
+    private fun buildNavBar(): LinearLayout = horizontal().apply {
+        setBackgroundColor(colors.surfaceContainer)
+        listOf(
+            R.drawable.ic_book to "Biblioteca",
+            R.drawable.ic_shelves to "Estantes",
+            R.drawable.ic_notes to "Notas",
+        ).forEachIndexed { i, (iconRes, label) ->
+            val item = vertical().apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setOnClickListener { selectTab(i) }
+            }
+            val icon = ImageView(context).apply { setImageResource(iconRes) }
+            val indicator = FrameLayout(context).apply {
+                addView(icon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+                ripple(colors.stateLayer(colors.onSurface), mask = roundRect(Color.WHITE, dpf(16)))
+                isDuplicateParentStateEnabled = true
+            }
+            item.addView(indicator, LinearLayout.LayoutParams(dp(64), dp(32)))
+            val text = text(label, 12f, colors.onSurfaceVariant).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(4), 0, 0)
+            }
+            item.addView(text, LinearLayout.LayoutParams(-2, -2))
+            navItems += NavItem(indicator, icon, text)
+            addView(item, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+    }
+
+    private fun selectTab(index: Int, animate: Boolean = true) {
+        current = index
+        title.text = TAB_TITLES[index]
+        tabs.forEachIndexed { i, tab ->
+            val show = i == index
+            if (show && animate && tab.view.visibility != View.VISIBLE) {
+                tab.view.alpha = 0f
+                tab.view.animate().alpha(1f).setDuration(150).start()
+            }
+            tab.view.visibility = if (show) View.VISIBLE else View.GONE
+        }
+        navItems.forEachIndexed { i, item ->
+            val active = i == index
+            item.indicator.background = if (active) roundRect(colors.secondaryContainer, dpf(16)) else null
+            item.icon.setColorFilter(if (active) colors.onSecondaryContainer else colors.onSurfaceVariant)
+            item.label.setTextColor(if (active) colors.onSurface else colors.onSurfaceVariant)
+            item.label.typeface = if (active) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+        }
+        updateEmptyState()
     }
 
     private fun systemBarInsets(insets: WindowInsets): Pair<Int, Int> =
@@ -225,15 +272,16 @@ class LibraryActivity : Activity(), LibraryManager.Listener {
         })
     }
 
+    /** Sem livros: a tela de escolher a pasta cobre a Biblioteca (as outras abas mostram o próprio vazio). */
     private fun updateEmptyState() {
         val hasFolder = Prefs.libraryTreeUri != null
-        emptyScroll.visibility = if (books.isEmpty()) View.VISIBLE else View.GONE
+        emptyScroll.visibility = if (data.books.isEmpty() && current == 0) View.VISIBLE else View.GONE
         empty.findViewWithTag<TextView>("msg").text = if (!hasFolder) {
-            "Escolha a pasta onde ficam seus livros (PDF e EPUB).\nSubpastas também são lidas."
+            "Escolha a pasta onde ficam seus livros (PDF, EPUB e TXT).\nSubpastas também são lidas."
         } else if (LibraryManager.status != null) {
             "Procurando livros…"
         } else {
-            "Nenhum PDF ou EPUB encontrado nessa pasta.\nCopie seus livros para lá e toque em atualizar."
+            "Nenhum PDF, EPUB ou TXT encontrado nessa pasta.\nCopie seus livros para lá e toque em Atualizar no menu ⋮."
         }
     }
 
@@ -254,10 +302,12 @@ class LibraryActivity : Activity(), LibraryManager.Listener {
         if (Prefs.libraryTreeUri == null) pickFolder() else LibraryManager.scan(this)
     }
 
-    private fun open(book: Book) {
+    override fun openBook(book: Book, at: Locator?) {
         when (book.status) {
             BookStatus.READY -> {
-                startActivity(Intent(this, ReaderActivity::class.java).putExtra(ReaderActivity.EXTRA_BOOK_ID, book.id))
+                val intent = Intent(this, ReaderActivity::class.java).putExtra(ReaderActivity.EXTRA_BOOK_ID, book.id)
+                if (at != null) intent.putExtra(ReaderActivity.EXTRA_SECTION, at.section).putExtra(ReaderActivity.EXTRA_OFFSET, at.offset)
+                startActivity(intent)
                 if (Build.VERSION.SDK_INT < 34) {
                     @Suppress("DEPRECATION")
                     overridePendingTransition(R.anim.slide_in_right, R.anim.hold)
@@ -268,7 +318,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener {
         }
     }
 
-    private fun bookOptions(book: Book) {
+    override fun bookOptions(book: Book) {
         val items = arrayOf("Renomear", "Reimportar (refazer a formatação)", "Excluir o arquivo do aparelho")
         alert(isNightMode())
             .setTitle(book.title)
@@ -283,7 +333,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener {
     }
 
     /** Menu do ⋮ de cada linha da lista. */
-    private fun bookMenu(anchor: View, book: Book) {
+    override fun bookMenu(anchor: View, book: Book) {
         showM3Menu(anchor, isNightMode(), listOf(
             MenuEntry(R.drawable.ic_text, "Renomear") { showRename(book) },
             MenuEntry(R.drawable.ic_refresh, "Reimportar") { LibraryManager.reimport(this, book.id) },
@@ -294,8 +344,15 @@ class LibraryActivity : Activity(), LibraryManager.Listener {
     // ---------------- Renomear ----------------
 
     private fun showRename(book: Book) {
+        prompt("Renomear livro", "O arquivo na pasta também é renomeado.", book.title) { title ->
+            if (title != book.title) rename(book, title)
+        }
+    }
+
+    /** Diálogo com um campo de texto (teclado já aberto); [onSave] recebe o texto sem espaços nas pontas. */
+    private fun prompt(title: String, message: String?, initial: String, onSave: (String) -> Unit) {
         val input = android.widget.EditText(this).apply {
-            setText(book.title)
+            setText(initial)
             setSelectAllOnFocus(true)
             setSingleLine()
             setTextColor(colors.onSurface)
@@ -304,16 +361,40 @@ class LibraryActivity : Activity(), LibraryManager.Listener {
         }
         val box = vertical().apply { setPadding(dp(24), 0, dp(24), 0); addView(input, LinearLayout.LayoutParams(-1, -2)) }
         alert(isNightMode())
-            .setTitle("Renomear livro")
-            .setMessage("O arquivo na pasta também é renomeado.")
+            .setTitle(title)
+            .apply { if (message != null) setMessage(message) }
             .setView(box)
-            .setPositiveButton("Salvar") { _, _ ->
-                val title = input.text.toString().trim()
-                if (title.isNotEmpty() && title != book.title) rename(book, title)
-            }
+            .setPositiveButton("Salvar") { _, _ -> input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(onSave) }
             .setNegativeButton("Cancelar", null)
             .showKeyboardFor(input)
             .show()
+    }
+
+    // ---------------- Estantes ----------------
+
+    override fun newShelf() {
+        prompt("Nova estante", null, "") { name -> Bg.load({ db.createShelf(name) }) { reload() } }
+    }
+
+    override fun shelfMenu(anchor: View, shelf: Shelf) {
+        showM3Menu(anchor, isNightMode(), listOf(
+            MenuEntry(R.drawable.ic_text, "Renomear") {
+                prompt("Renomear estante", null, shelf.name) { name -> Bg.load({ db.renameShelf(shelf.id, name) }) { reload() } }
+            },
+            MenuEntry(R.drawable.ic_close, "Excluir") {
+                alert(isNightMode())
+                    .setTitle("Excluir a estante \"${shelf.name}\"?")
+                    .setMessage("Os livros dela voltam para Sem estante. Nenhum arquivo é apagado.")
+                    .setPositiveButton("Excluir") { _, _ -> Bg.load({ db.deleteShelf(shelf.id) }) { reload() } }
+                    .setNegativeButton("Cancelar", null)
+                    .show()
+            },
+        ))
+    }
+
+    override fun moveToShelf(bookId: Long, shelfId: Long?) {
+        if (data.shelfOf[bookId] == shelfId) return // soltou na mesma estante
+        Bg.load({ db.setShelf(bookId, shelfId) }) { reload() }
     }
 
     private fun rename(book: Book, title: String) {
@@ -385,176 +466,9 @@ class LibraryActivity : Activity(), LibraryManager.Listener {
         }
     }
 
-    // ---------------- Rodapé do dicionário ----------------
-
-    /** Nome do(s) dicionário(s) instalado(s), discreto no fim da tela inicial. */
-    private fun loadDictionaryFooter() {
-        Bg.load({ dev.reisarthur.papyrus.dict.Dictionary(this).sourceNames() }) { r ->
-            val sources = r.getOrDefault(emptyList())
-            dictFooter.text = sources.joinToString("  •  ")
-            dictFooter.visibility = if (sources.isEmpty()) View.GONE else View.VISIBLE
-        }
-    }
-
-    // ---------------- Lista de livros ----------------
-
-    private class Holder(
-        val cover: ImageView,
-        val title: TextView,
-        val author: TextView,
-        val progress: ProgressTrack,
-        val percent: TextView,
-        val more: ImageView,
-    )
-
-    /** Barra de progresso fina e arredondada no estilo do Material 3. */
-    private class ProgressTrack(context: Context, private val track: Int, private val fill: Int) : View(context) {
-        var value = 0f
-            set(v) { field = v.coerceIn(0f, 1f); invalidate() }
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        override fun onDraw(canvas: Canvas) {
-            val r = height / 2f
-            paint.color = track
-            canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, paint)
-            if (value > 0f) {
-                paint.color = fill
-                canvas.drawRoundRect(0f, 0f, maxOf(height.toFloat(), width * value), height.toFloat(), r, r, paint)
-            }
-        }
-    }
-
-    private inner class BookAdapter : BaseAdapter() {
-        override fun getCount() = books.size
-        override fun getItem(position: Int) = books[position]
-        override fun getItemId(position: Int) = books[position].id
-
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-            val view = convertView ?: createRow()
-            val h = view.tag as Holder
-            val book = books[position]
-            h.title.text = book.title
-            h.author.text = when (book.status) {
-                BookStatus.IMPORTING -> "Importando…"
-                BookStatus.FAILED -> "Erro ao importar"
-                // "autor • tipo do arquivo" (só o tipo quando o livro não informa o autor)
-                else -> listOf(book.author, book.format.name).filter { it.isNotBlank() }.joinToString(" • ")
-            }
-            val started = book.lastOpened > 0L && book.status == BookStatus.READY
-            h.progress.visibility = if (started) View.VISIBLE else View.GONE
-            h.percent.visibility = h.progress.visibility
-            h.progress.value = book.progress
-            h.percent.text = "${(book.progress * 100).toInt()}%"
-            h.more.setOnClickListener { bookMenu(h.more, book) }
-            // a capa muda quando a importação termina (sai a capa provisória, entra a do livro):
-            // por isso a chave inclui o estado do livro
-            val key = "${book.id}:${book.status}"
-            val cached = covers.get(key)
-            if (cached != null) {
-                h.cover.setImageBitmap(cached)
-            } else {
-                // só limpa se esta linha estava mostrando outro livro; senão, a capa atual fica
-                // na tela até a nova estar pronta (sem "piscar")
-                if (h.cover.getTag(R.id.cover_book) != book.id) h.cover.setImageDrawable(null)
-                Bg.load({ loadCover(book) }) { r ->
-                    val bmp = r.getOrNull() ?: return@load
-                    covers.put(key, bmp)
-                    if (h.cover.tag == key) h.cover.setImageBitmap(bmp)
-                }
-            }
-            h.cover.tag = key
-            h.cover.setTag(R.id.cover_book, book.id)
-            view.alpha = if (book.status == BookStatus.READY) 1f else 0.6f
-            return view
-        }
-
-        private fun createRow(): View {
-            val row = horizontal().apply {
-                setPadding(dp(12), dp(12), dp(16), dp(12))
-                ripple(colors.stateLayer(colors.onSurface), roundRect(colors.surfaceContainerLow, dpf(16)), roundRect(Color.WHITE, dpf(16)))
-                // o clique é da ListView: o cartão só espelha o estado de "pressionado" do item
-                isClickable = false
-                isFocusable = false
-                isDuplicateParentStateEnabled = true
-            }
-            val cover = ImageView(this@LibraryActivity).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                background = roundRect(colors.surfaceContainerHighest, dpf(8))
-                clipToOutline = true
-                outlineProvider = object : ViewOutlineProvider() {
-                    override fun getOutline(view: View, outline: Outline) =
-                        outline.setRoundRect(0, 0, view.width, view.height, dpf(8))
-                }
-            }
-            row.addView(cover, LinearLayout.LayoutParams(dp(56), dp(84)))
-            val texts = vertical().apply { setPadding(dp(16), 0, 0, 0) }
-            val title = text("", 16f, colors.onSurface).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
-            val author = text("", 14f, colors.onSurfaceVariant).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-            texts.addView(title)
-            texts.addView(author, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
-            val progressRow = horizontal().apply { setPadding(0, dp(10), 0, 0) }
-            val progress = ProgressTrack(this@LibraryActivity, colors.secondaryContainer, colors.primary)
-            progressRow.addView(progress, LinearLayout.LayoutParams(0, dp(4), 1f))
-            val percent = text("", 12f, colors.onSurfaceVariant).apply { setPadding(dp(10), 0, 0, 0) }
-            progressRow.addView(percent)
-            texts.addView(progressRow, LinearLayout.LayoutParams(-1, -2))
-            row.addView(texts, weight())
-            // ⋮ da linha: clicável, mas sem foco, para não bloquear o clique do item na ListView
-            val more = ImageView(this@LibraryActivity).apply {
-                setImageResource(R.drawable.ic_more)
-                setColorFilter(colors.onSurfaceVariant)
-                setPadding(dp(10), dp(10), dp(10), dp(10))
-                background = RippleDrawableCompat.circle(colors.stateLayer(colors.onSurface))
-                isFocusable = false
-            }
-            row.addView(more, LinearLayout.LayoutParams(dp(44), dp(44)))
-            // ListView não aceita margem direta nos itens: o espaço entre cartões vem de um contêiner
-            val wrapper = FrameLayout(this@LibraryActivity).apply { setPadding(0, dp(4), 0, dp(4)) }
-            wrapper.addView(row, FrameLayout.LayoutParams(-1, -2))
-            wrapper.tag = Holder(cover, title, author, progress, percent, more)
-            return wrapper
-        }
-    }
-
-    private fun loadCover(book: Book): Bitmap {
-        val file = BookFiles.cover(filesDir, book.id)
-        // PDF pronto sem capa (ex.: perdida numa versão antiga): gera de novo a partir da 1ª página
-        if (!file.exists() && book.status == BookStatus.READY && book.format == dev.reisarthur.papyrus.data.BookFormat.PDF) {
-            runCatching {
-                contentResolver.openFileDescriptor(android.net.Uri.parse(book.uri), "r")?.use {
-                    dev.reisarthur.papyrus.pdf.PdfImporter.renderCover(it, file)
-                }
-            }
-        }
-        if (file.exists()) BitmapFactory.decodeFile(file.path)?.let { return it }
-        return generatedCover(book)
-    }
-
-    /** Capa gerada quando o livro não tem uma: cor derivada do título + nome do livro. */
-    private fun generatedCover(book: Book): Bitmap {
-        val w = 300
-        val h = 450
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val hue = (book.title.hashCode() and 0x7FFFFFFF) % 360
-        c.drawColor(Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.45f, 0.55f)))
-        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 34f; typeface = Fonts.bold }
-        val layout = StaticLayout.Builder.obtain(book.title, 0, book.title.length, tp, w - 48)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(6).build()
-        c.save()
-        c.translate(24f, (h - layout.height) / 2.5f)
-        layout.draw(c)
-        c.restore()
-        return bmp
-    }
-
-    /** Ripple circular sem fundo (botões de ícone). */
-    private object RippleDrawableCompat {
-        fun circle(color: Int) = android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(color), null, oval(Color.WHITE),
-        )
-    }
-
     private companion object {
         const val REQ_FOLDER = 10
+        const val STATE_TAB = "tab"
+        val TAB_TITLES = listOf("Biblioteca", "Estantes", "Notas")
     }
 }

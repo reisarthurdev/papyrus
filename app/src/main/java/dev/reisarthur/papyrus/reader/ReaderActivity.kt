@@ -150,7 +150,7 @@ class ReaderActivity : Activity(),
         Prefs.readerGeometry = intArrayOf(s.width, s.height, s.insetTop, s.insetBottom)
         val dir = BookFiles.dir(filesDir, book.id)
         Bg.load({
-            val c: BookContent = if (book.format == BookFormat.EPUB) {
+            val c: BookContent = if (book.format.reflowable) {
                 EpubContent(dir)
             } else {
                 PdfContent(this, android.net.Uri.parse(book.uri), dir, TocIO.load(BookFiles.toc(filesDir, book.id)))
@@ -175,7 +175,11 @@ class ReaderActivity : Activity(),
             curl.provider = this
             curl.listener = this
             seek.max = maxOf(0, c.pageCount - 1)
-            curl.showPage(c.pageOf(book.lastLocator))
+            // aberto pela aba Notas: vai direto ao trecho da nota; senão, onde parou
+            val start = if (intent.hasExtra(EXTRA_SECTION)) {
+                Locator(intent.getIntExtra(EXTRA_SECTION, 0), intent.getIntExtra(EXTRA_OFFSET, 0))
+            } else book.lastLocator
+            curl.showPage(c.pageOf(start))
             onPageShown()
             if (book.lastOpened == 0L) showBars(true)
         }
@@ -910,6 +914,9 @@ class ReaderActivity : Activity(),
 
     companion object {
         const val EXTRA_BOOK_ID = "book_id"
+        /** Opcionais: posição onde abrir (capítulo/página e caractere). */
+        const val EXTRA_SECTION = "section"
+        const val EXTRA_OFFSET = "offset"
 
         /** Mesmos valores do painel "Texto e exibição". */
         private val MARGINS = listOf(14, 24, 40)

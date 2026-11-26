@@ -2,7 +2,11 @@ package dev.reisarthur.papyrus.data
 
 import java.io.File
 
-enum class BookFormat { EPUB, PDF }
+/** Formato do arquivo. TXT é convertido na importação para o mesmo formato do EPUB. (A ordem é gravada no banco: só acrescentar no fim.) */
+enum class BookFormat { EPUB, PDF, TXT;
+    /** EPUB e TXT viram texto refluível; só o PDF é exibido como página fixa. */
+    val reflowable get() = this != PDF
+}
 
 /** Estado de importação de um livro na biblioteca. */
 enum class BookStatus { READY, IMPORTING, FAILED, MISSING }
@@ -57,6 +61,12 @@ data class Bookmark(
     val label: String,
     val createdAt: Long,
 )
+
+/** Estante criada pelo usuário. */
+data class Shelf(val id: Long, val name: String)
+
+/** Nota da aba "Notas": a anotação e o título do livro a que pertence. */
+data class NoteItem(val annotation: Annotation, val bookTitle: String)
 
 /** Entrada do sumário. */
 data class TocEntry(val title: String, val level: Int, val at: Locator)

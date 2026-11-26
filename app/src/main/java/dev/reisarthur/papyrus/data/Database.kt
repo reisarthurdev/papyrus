@@ -11,7 +11,7 @@ import android.database.sqlite.SQLiteOpenHelper
  * O dicionário fica num banco separado (ver dict/DictionaryDb).
  */
 class Database private constructor(context: Context) :
-    SQLiteOpenHelper(context, "library.db", null, 2) {
+    SQLiteOpenHelper(context, "library.db", null, 3) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -57,11 +57,24 @@ class Database private constructor(context: Context) :
         )
         db.execSQL("CREATE INDEX idx_ann_book ON annotations(book_id)")
         db.execSQL("CREATE INDEX idx_bm_book ON bookmarks(book_id)")
+        createShelfTables(db)
+    }
+
+    /** Estantes e em qual estante cada livro está (no máximo uma; sem linha = "Sem estante"). */
+    private fun createShelfTables(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE shelves(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at INTEGER NOT NULL)")
+        db.execSQL(
+            """CREATE TABLE book_shelf(
+                book_id INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
+                shelf_id INTEGER NOT NULL REFERENCES shelves(id) ON DELETE CASCADE)"""
+        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // v2: título definido pelo usuário não é sobrescrito numa reimportação
         if (oldVersion < 2) db.execSQL("ALTER TABLE books ADD COLUMN custom_title INTEGER NOT NULL DEFAULT 0")
+        // v3: estantes
+        if (oldVersion < 3) createShelfTables(db)
     }
 
     // ---------- Livros ----------
@@ -192,6 +205,46 @@ class Database private constructor(context: Context) :
         quote = c.str("quote"),
         createdAt = c.long("created_at"),
     )
+
+    /** Anotações com nota escrita, de todos os livros (mais recentes primeiro). */
+    fun notes(): List<NoteItem> = readableDatabase.rawQuery(
+        """SELECT a.*, b.title AS book_title FROM annotations a JOIN books b ON b.id = a.book_id
+           WHERE a.note != '' ORDER BY a.created_at DESC""", null,
+    ).use { c -> c.mapAll { NoteItem(readAnnotation(it), it.str("book_title")) } }
+
+    // ---------- Estantes ----------
+
+    fun shelves(): List<Shelf> = readableDatabase
+        .rawQuery("SELECT id, name FROM shelves ORDER BY created_at", null)
+        .use { c -> c.mapAll { Shelf(it.long("id"), it.str("name")) } }
+
+    /** Estante de cada livro (livros fora do mapa estão sem estante). */
+    fun shelfOfBooks(): Map<Long, Long> = readableDatabase
+        .rawQuery("SELECT book_id, shelf_id FROM book_shelf", null)
+        .use { c -> c.mapAll { it.long("book_id") to it.long("shelf_id") } }.toMap()
+
+    fun createShelf(name: String): Long = writableDatabase.insert("shelves", null, ContentValues().apply {
+        put("name", name)
+        put("created_at", System.currentTimeMillis())
+    })
+
+    fun renameShelf(id: Long, name: String) {
+        writableDatabase.update("shelves", ContentValues().apply { put("name", name) }, "id = ?", arrayOf(id.toString()))
+    }
+
+    /** Os livros da estante apagada voltam para "Sem estante" (a ligação some em cascata). */
+    fun deleteShelf(id: Long) {
+        writableDatabase.delete("shelves", "id = ?", arrayOf(id.toString()))
+    }
+
+    /** Põe o livro na estante [shelfId]; null tira de qualquer estante. */
+    fun setShelf(bookId: Long, shelfId: Long?) {
+        val db = writableDatabase
+        if (shelfId == null) db.delete("book_shelf", "book_id = ?", arrayOf(bookId.toString()))
+        else db.insertWithOnConflict("book_shelf", null, ContentValues().apply {
+            put("book_id", bookId); put("shelf_id", shelfId)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
 
     // ---------- Marcadores ----------
 
