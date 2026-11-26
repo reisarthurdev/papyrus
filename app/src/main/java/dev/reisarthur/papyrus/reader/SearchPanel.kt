@@ -35,6 +35,7 @@ import dev.reisarthur.papyrus.ui.weight
 import dev.reisarthur.papyrus.util.Bg
 import dev.reisarthur.papyrus.util.TextUtil
 import java.util.concurrent.Future
+import dev.reisarthur.papyrus.ui.noScrollbars
 
 /** Resultado de busca: onde está, em que página e o trecho ao redor. */
 data class SearchHit(val start: Locator, val end: Locator, val page: Int, val chapter: String, val snippet: CharSequence)
@@ -99,7 +100,7 @@ class SearchPanel(
         root.addView(bar, matchWrap())
         root.addView(status.apply { setPadding(activity.dp(20), 0, activity.dp(20), activity.dp(8)) })
 
-        val list = ListView(activity).apply {
+        val list = ListView(activity).noScrollbars().apply {
             adapter = this@SearchPanel.adapter
             divider = android.graphics.drawable.ColorDrawable(colors.divider)
             dividerHeight = 1

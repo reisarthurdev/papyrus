@@ -57,7 +57,7 @@ class HomeScreenTest {
         val texts = ArrayList<String>()
         names.forEachIndexed { i, name ->
             // toca na aba pela barra de baixo
-            findText(root, listOf("Biblioteca", "Estantes", "Notas")[i]).last().let { (it.parent as View).performClick() }
+            findText(root, listOf("Biblioteca", "Estantes", "Notas")[i]).last().let { tap(it.parent as View) }
             shadowOf(android.os.Looper.getMainLooper()).idle()
             Thread.sleep(300)
             shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -74,7 +74,7 @@ class HomeScreenTest {
         texts.forEach(::println)
 
         // deslizar o dedo para a esquerda no meio da Biblioteca leva para Estantes
-        findText(root, "Biblioteca").last().let { (it.parent as View).performClick() }
+        findText(root, "Biblioteca").last().let { tap(it.parent as View) }
         shadowOf(android.os.Looper.getMainLooper()).idle()
         val pager = findPager(root)!!
         val t0 = android.os.SystemClock.uptimeMillis()
@@ -88,6 +88,15 @@ class HomeScreenTest {
         assertTrue(texts[0].contains("Continuar lendo") && texts[0].contains("Dom Casmurro"))
         assertTrue(texts[1].contains("Filosofia") && texts[1].contains("Sem estante"))
         assertTrue(texts[2].contains("Sócrates perguntava") && texts[2].contains("Uma breve história da filosofia"))
+    }
+
+    /** Toque de verdade (encostar e soltar), como o dedo faz na barra de abas. */
+    private fun tap(v: View) {
+        val t = android.os.SystemClock.uptimeMillis()
+        val x = v.width / 2f
+        val y = v.height / 2f
+        v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0))
+        v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 50, android.view.MotionEvent.ACTION_UP, x, y, 0))
     }
 
     private fun findPager(v: View): SwipePager? =

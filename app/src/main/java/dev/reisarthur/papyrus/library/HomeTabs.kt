@@ -35,6 +35,7 @@ import dev.reisarthur.papyrus.ui.roundRect
 import dev.reisarthur.papyrus.ui.text
 import dev.reisarthur.papyrus.ui.vertical
 import dev.reisarthur.papyrus.ui.weight
+import dev.reisarthur.papyrus.ui.noScrollbars
 
 /** Tudo que as abas mostram, carregado de uma vez do banco. */
 class HomeData(
@@ -100,7 +101,7 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         addView(activity.text("Continuar lendo", 22f, colors.onSurface).apply {
             setPadding(activity.dp(20), activity.dp(4), activity.dp(20), activity.dp(12))
         })
-        addView(HorizontalScrollView(activity).apply {
+        addView(HorizontalScrollView(activity).noScrollbars().apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_ALWAYS
             addView(recentRow)
@@ -112,7 +113,7 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
     /** Cabeçalho só aparece com algum livro já começado; envolto para poder sumir na ListView. */
     private val headerHolder = FrameLayout(activity).apply { addView(header) }
 
-    override val view: View = ListView(activity).apply {
+    override val view: View = ListView(activity).noScrollbars().apply {
         // "esticadinha" ao puxar além do fim (padrão do Android 12+), mesmo com poucos livros
         overScrollMode = View.OVER_SCROLL_ALWAYS
         divider = null
@@ -276,7 +277,7 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
     private val content = activity.vertical().apply { setPadding(0, 0, 0, activity.dp(96)) }
 
     override val view: View = FrameLayout(activity).apply {
-        addView(ScrollView(activity).apply {
+        addView(ScrollView(activity).noScrollbars().apply {
             overScrollMode = View.OVER_SCROLL_ALWAYS
             isVerticalScrollBarEnabled = false
             addView(content)
@@ -342,7 +343,7 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
             }, LinearLayout.LayoutParams(-1, -2))
         }
         books.forEach { book -> row.addView(shelfCover(book)) }
-        plank.addView(HorizontalScrollView(activity).apply {
+        plank.addView(HorizontalScrollView(activity).noScrollbars().apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_ALWAYS
             isFillViewport = true
@@ -397,7 +398,7 @@ class NotesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         gravity = Gravity.CENTER
         setPadding(activity.dp(32), activity.dp(48), activity.dp(32), activity.dp(32))
     }
-    private val list = ListView(activity).apply {
+    private val list = ListView(activity).noScrollbars().apply {
         overScrollMode = View.OVER_SCROLL_ALWAYS
         divider = null
         dividerHeight = 0

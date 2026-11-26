@@ -42,6 +42,7 @@ import dev.reisarthur.papyrus.ui.text
 import dev.reisarthur.papyrus.ui.vertical
 import dev.reisarthur.papyrus.ui.weight
 import dev.reisarthur.papyrus.util.Bg
+import dev.reisarthur.papyrus.ui.noScrollbars
 
 /**
  * Tela inicial, com três abas na barra de baixo (Material 3):
@@ -151,7 +152,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         root.addView(statusBar, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), 0, dp(16), dp(8)) })
 
         empty = buildEmptyState()
-        emptyScroll = ScrollView(this).apply {
+        emptyScroll = ScrollView(this).noScrollbars().apply {
             overScrollMode = View.OVER_SCROLL_ALWAYS // estica mesmo sem nada para rolar
             isFillViewport = true                    // ocupa a tela toda: o conteúdo fica centralizado
             isVerticalScrollBarEnabled = false
@@ -234,17 +235,28 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
                 setPadding(0, dp(12), 0, dp(16))
                 addView(indicator, LinearLayout.LayoutParams(dp(64), dp(32)))
                 addView(text, LinearLayout.LayoutParams(-2, -2))
-                setOnTouchListener { _, e ->
+                // o toque é tratado aqui mesmo (sem depender do "clique" do Android, que se perdia
+                // quando o dedo escorregava um pouco ou segurava mais tempo): soltou dentro do
+                // botão, troca de aba. O ícone afunda ao encostar e volta com um quique.
+                setOnTouchListener { v, e ->
                     when (e.actionMasked) {
-                        android.view.MotionEvent.ACTION_DOWN ->
+                        android.view.MotionEvent.ACTION_DOWN -> {
+                            v.isPressed = true
                             indicator.animate().scaleX(0.9f).scaleY(0.9f).setDuration(90).start()
-                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                        }
+                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                            v.isPressed = false
                             indicator.animate().scaleX(1f).scaleY(1f).setDuration(160)
                                 .setInterpolator(android.view.animation.OvershootInterpolator(2f)).start()
+                            val inside = e.x >= 0 && e.y >= 0 && e.x < v.width && e.y < v.height
+                            if (e.actionMasked == android.view.MotionEvent.ACTION_UP && inside) {
+                                v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                                selectTab(i)
+                            }
+                        }
                     }
-                    false // o clique continua com o item
+                    true
                 }
-                setOnClickListener { selectTab(i) }
             }
             navItems += NavItem(pill, icon, text)
             addView(item, LinearLayout.LayoutParams(0, -2, 1f))

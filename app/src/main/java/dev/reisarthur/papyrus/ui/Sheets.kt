@@ -136,7 +136,7 @@ fun Activity.alert(dark: Boolean): M3Alert = M3Alert(this, dark)
 class BottomSheet(private val activity: Activity, dark: Boolean) {
     val dialog = Dialog(activity)
     private val handle = View(activity)
-    private val scroll = ScrollView(activity)
+    private val scroll = ScrollView(activity).noScrollbars().noScrollbars()
     private val box: LinearLayout = activity.vertical().apply { gravity = Gravity.CENTER_HORIZONTAL }
     /** Envolve o painel (para o fade ao trocar o tema) e permite arrastá-lo de qualquer ponto. */
     private val frame = DragFrame().apply { addView(box, android.widget.FrameLayout.LayoutParams(-1, -2)) }

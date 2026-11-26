@@ -217,3 +217,9 @@ fun crossfade(container: android.widget.FrameLayout, target: View, durationMs: L
         .withEndAction { container.removeView(cover); shot.recycle() }
         .start()
 }
+
+/** Sem barras de rolagem (o app não mostra nenhuma; o tema já as deixa invisíveis, isto garante). */
+fun <T : View> T.noScrollbars(): T = apply {
+    isVerticalScrollBarEnabled = false
+    isHorizontalScrollBarEnabled = false
+}

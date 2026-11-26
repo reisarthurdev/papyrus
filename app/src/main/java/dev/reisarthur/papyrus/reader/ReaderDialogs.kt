@@ -33,6 +33,7 @@ import dev.reisarthur.papyrus.ui.text
 import dev.reisarthur.papyrus.ui.vertical
 import dev.reisarthur.papyrus.ui.weight
 import dev.reisarthur.papyrus.util.Bg
+import dev.reisarthur.papyrus.ui.noScrollbars
 
 /** Diálogos simples do leitor, agrupados para não espalhar código de UI pela Activity. */
 object ReaderDialogs {
@@ -42,7 +43,7 @@ object ReaderDialogs {
     fun showDefinition(activity: Activity, dark: Boolean, word: String) {
         val colors = AppColors(dark)
         val body = activity.text("Procurando…", 16f, colors.secondary)
-        val scroll = ScrollView(activity).apply {
+        val scroll = ScrollView(activity).noScrollbars().apply {
             setPadding(activity.dp(24), activity.dp(8), activity.dp(24), 0)
             addView(body)
         }

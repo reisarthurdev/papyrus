@@ -26,6 +26,7 @@ import dev.reisarthur.papyrus.ui.roundRect
 import dev.reisarthur.papyrus.ui.text
 import dev.reisarthur.papyrus.ui.vertical
 import dev.reisarthur.papyrus.ui.weight
+import dev.reisarthur.papyrus.ui.noScrollbars
 
 /**
  * Painel com três abas: Sumário, Marcadores e Notas (destaques), cada item com o número da página.
@@ -49,7 +50,7 @@ class ContentsPanel(
     private val colors = AppColors(dark)
     private lateinit var dialog: Dialog
     private var tab = 0
-    private val list = ListView(activity)
+    private val list = ListView(activity).noScrollbars()
     private val empty = activity.text("", 15f, colors.secondary).apply {
         gravity = Gravity.CENTER
         setPadding(activity.dp(32), activity.dp(48), activity.dp(32), 0)
