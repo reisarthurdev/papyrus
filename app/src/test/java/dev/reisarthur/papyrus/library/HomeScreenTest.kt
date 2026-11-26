@@ -72,10 +72,26 @@ class HomeScreenTest {
             }
         }
         texts.forEach(::println)
+
+        // deslizar o dedo para a esquerda no meio da Biblioteca leva para Estantes
+        findText(root, "Biblioteca").last().let { (it.parent as View).performClick() }
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val pager = findPager(root)!!
+        val t0 = android.os.SystemClock.uptimeMillis()
+        val y = pager.height / 2f
+        fun ev(action: Int, x: Float, dt: Long) = android.view.MotionEvent.obtain(t0, t0 + dt, action, x, y, 0)
+        pager.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_DOWN, 900f, 0))
+        for (k in 1..10) pager.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_MOVE, 900f - k * 60f, k * 16L))
+        pager.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP, 300f, 200))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("deslizar não trocou de aba", pager.current == 1)
         assertTrue(texts[0].contains("Continuar lendo") && texts[0].contains("Dom Casmurro"))
         assertTrue(texts[1].contains("Filosofia") && texts[1].contains("Sem estante"))
         assertTrue(texts[2].contains("Sócrates perguntava") && texts[2].contains("Uma breve história da filosofia"))
     }
+
+    private fun findPager(v: View): SwipePager? =
+        v as? SwipePager ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { findPager(g.getChildAt(it)) } }
 
     private fun findText(v: View, s: String): List<TextView> =
         if (v is TextView && v.text.toString() == s) listOf(v)

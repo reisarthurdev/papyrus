@@ -7,6 +7,10 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
+        <!-- nenhuma barra de rolagem visível no app inteiro (listas, painéis, sumário) -->
+        <item name="android:scrollbarThumbVertical">@android:color/transparent</item>
+        <item name="android:scrollbarThumbHorizontal">@android:color/transparent</item>
+        <item name="android:scrollbarSize">0dp</item>
     </style>
     <!-- Sem janela provisória: o leitor só aparece já com o fundo do tema escolhido (nada de tela preta no tema claro). -->
     <style name="ReaderTheme" parent="AppTheme">

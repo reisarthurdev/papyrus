@@ -62,7 +62,9 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     private lateinit var empty: LinearLayout
     /** Rolagem em volta da tela vazia: só existe para dar a "esticadinha" ao puxar, como na lista. */
     private lateinit var emptyScroll: ScrollView
-    private lateinit var tabFrame: FrameLayout
+    private lateinit var pager: SwipePager
+    /** ⋮ com as ações da pasta: só aparece na aba Biblioteca. */
+    private lateinit var more: ImageView
     private lateinit var nav: LinearLayout
     private val tabs by lazy { listOf(LibraryTab(this, this), ShelvesTab(this, this), NotesTab(this, this)) }
     private var current = 0
@@ -126,7 +128,6 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         }
         title = text("Biblioteca", 30f, colors.onSurface)
         bar.addView(title, weight())
-        lateinit var more: ImageView
         more = icon(R.drawable.ic_more) {
             showM3Menu(more, isNightMode(), listOf(
                 MenuEntry(R.drawable.ic_refresh, "Atualizar") { rescan() },
@@ -149,8 +150,6 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         statusBar.addView(status, weight())
         root.addView(statusBar, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), 0, dp(16), dp(8)) })
 
-        tabFrame = FrameLayout(this)
-        tabs.forEach { tabFrame.addView(it.view, FrameLayout.LayoutParams(-1, -1)) }
         empty = buildEmptyState()
         emptyScroll = ScrollView(this).apply {
             overScrollMode = View.OVER_SCROLL_ALWAYS // estica mesmo sem nada para rolar
@@ -161,8 +160,18 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
                 addView(empty, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
             }, FrameLayout.LayoutParams(-1, -1))
         }
-        tabFrame.addView(emptyScroll, FrameLayout.LayoutParams(-1, -1))
-        root.addView(tabFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+        // abas lado a lado: tocar na barra de baixo ou deslizar o dedo troca de aba.
+        // A tela de "escolher pasta" faz parte da página da Biblioteca (desliza junto com ela).
+        pager = SwipePager(this).apply {
+            setBackgroundColor(colors.surface)
+            addPage(FrameLayout(context).apply {
+                addView(tabs[0].view, FrameLayout.LayoutParams(-1, -1))
+                addView(emptyScroll, FrameLayout.LayoutParams(-1, -1))
+            })
+            tabs.drop(1).forEach { addPage(it.view) }
+            onPageSelected = { selectTab(it, animate = false) }
+        }
+        root.addView(pager, LinearLayout.LayoutParams(-1, 0, 1f))
 
         nav = buildNavBar()
         root.addView(nav, LinearLayout.LayoutParams(-1, -2))
@@ -172,7 +181,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         root.setOnApplyWindowInsetsListener { v, insets ->
             val (top, bottom) = systemBarInsets(insets)
             v.setPadding(0, top, 0, 0)
-            nav.setPadding(0, dp(12), 0, dp(16) + bottom)
+            nav.setPadding(0, 0, 0, bottom)
             insets
         }
         if (Build.VERSION.SDK_INT >= 30) {
@@ -191,10 +200,14 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
     // ---------------- Barra de navegação (abas) ----------------
 
-    private class NavItem(val indicator: FrameLayout, val icon: ImageView, val label: TextView)
+    private class NavItem(val pill: View, val icon: ImageView, val label: TextView)
     private val navItems = ArrayList<NavItem>()
 
-    /** Barra de navegação do Material 3: ícone dentro de uma "pílula" que acende na aba ativa. */
+    /**
+     * Barra de navegação do Material 3: ícone sobre uma "pílula" que acende na aba ativa.
+     * Cada item ocupa a altura toda da barra (dá para tocar em qualquer ponto dele); ao tocar,
+     * o ícone afunda um pouco e volta, e a pílula da aba escolhida cresce a partir do centro.
+     */
     private fun buildNavBar(): LinearLayout = horizontal().apply {
         setBackgroundColor(colors.surfaceContainer)
         listOf(
@@ -202,41 +215,62 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             R.drawable.ic_shelves to "Estantes",
             R.drawable.ic_notes to "Notas",
         ).forEachIndexed { i, (iconRes, label) ->
-            val item = vertical().apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                setOnClickListener { selectTab(i) }
-            }
+            val pill = View(context).apply { background = roundRect(colors.secondaryContainer, dpf(16)) }
             val icon = ImageView(context).apply { setImageResource(iconRes) }
             val indicator = FrameLayout(context).apply {
+                addView(pill, FrameLayout.LayoutParams(-1, -1))
                 addView(icon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-                ripple(colors.stateLayer(colors.onSurface), mask = roundRect(Color.WHITE, dpf(16)))
-                isDuplicateParentStateEnabled = true
             }
-            item.addView(indicator, LinearLayout.LayoutParams(dp(64), dp(32)))
             val text = text(label, 12f, colors.onSurfaceVariant).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(4), 0, 0)
             }
-            item.addView(text, LinearLayout.LayoutParams(-2, -2))
-            navItems += NavItem(indicator, icon, text)
+            val item = vertical().apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, dp(12), 0, dp(16))
+                addView(indicator, LinearLayout.LayoutParams(dp(64), dp(32)))
+                addView(text, LinearLayout.LayoutParams(-2, -2))
+                // ondinha do toque sobre o item inteiro (antes ficava presa à pílula e sumia
+                // quando a pílula mudava de cor)
+                ripple(colors.stateLayer(colors.onSurface))
+                setOnTouchListener { _, e ->
+                    when (e.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN ->
+                            indicator.animate().scaleX(0.9f).scaleY(0.9f).setDuration(90).start()
+                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                            indicator.animate().scaleX(1f).scaleY(1f).setDuration(160)
+                                .setInterpolator(android.view.animation.OvershootInterpolator(2f)).start()
+                    }
+                    false // o clique continua com o item
+                }
+                setOnClickListener { selectTab(i) }
+            }
+            navItems += NavItem(pill, icon, text)
             addView(item, LinearLayout.LayoutParams(0, -2, 1f))
         }
     }
 
     private fun selectTab(index: Int, animate: Boolean = true) {
+        val changed = index != current
         current = index
         title.text = TAB_TITLES[index]
-        tabs.forEachIndexed { i, tab ->
-            val show = i == index
-            if (show && animate && tab.view.visibility != View.VISIBLE) {
-                tab.view.alpha = 0f
-                tab.view.animate().alpha(1f).setDuration(150).start()
-            }
-            tab.view.visibility = if (show) View.VISIBLE else View.GONE
-        }
+        // invisível (não "sumido"): a barra mantém a altura e o título não pula ao trocar de aba
+        more.visibility = if (index == 0) View.VISIBLE else View.INVISIBLE
+        pager.select(index, animate)
         navItems.forEachIndexed { i, item ->
             val active = i == index
-            item.indicator.background = if (active) roundRect(colors.secondaryContainer, dpf(16)) else null
+            if (active && changed) {
+                // a pílula cresce a partir do centro, como no Material 3
+                item.pill.scaleX = 0.4f
+                item.pill.alpha = 0f
+                item.pill.animate().scaleX(1f).alpha(1f).setDuration(220)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            } else if (!active) {
+                item.pill.animate().cancel()
+                item.pill.alpha = 0f
+            } else {
+                item.pill.alpha = 1f
+            }
             item.icon.setColorFilter(if (active) colors.onSecondaryContainer else colors.onSurfaceVariant)
             item.label.setTextColor(if (active) colors.onSurface else colors.onSurfaceVariant)
             item.label.typeface = if (active) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
@@ -275,7 +309,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     /** Sem livros: a tela de escolher a pasta cobre a Biblioteca (as outras abas mostram o próprio vazio). */
     private fun updateEmptyState() {
         val hasFolder = Prefs.libraryTreeUri != null
-        emptyScroll.visibility = if (data.books.isEmpty() && current == 0) View.VISIBLE else View.GONE
+        emptyScroll.visibility = if (data.books.isEmpty()) View.VISIBLE else View.GONE
         empty.findViewWithTag<TextView>("msg").text = if (!hasFolder) {
             "Escolha a pasta onde ficam seus livros (PDF, EPUB e TXT).\nSubpastas também são lidas."
         } else if (LibraryManager.status != null) {

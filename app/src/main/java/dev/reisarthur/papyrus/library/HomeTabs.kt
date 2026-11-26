@@ -282,6 +282,14 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
     override fun bind(data: HomeData) {
         content.removeAllViews()
+        if (data.shelves.isEmpty()) {
+            // sem estantes: a aba é só o convite para criar a primeira
+            content.addView(newShelfButton(), LinearLayout.LayoutParams(-2, -2).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = activity.dp(48)
+            })
+            return
+        }
         // dica + botão de nova estante
         val top = activity.horizontal().apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -290,11 +298,6 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
             addView(newShelfButton(), LinearLayout.LayoutParams(-2, -2).apply { marginStart = activity.dp(12) })
         }
         content.addView(top)
-        if (data.shelves.isEmpty()) {
-            content.addView(activity.text("Nenhuma estante ainda. Toque em Nova estante para criar a primeira.", 15f, colors.onSurfaceVariant).apply {
-                setPadding(activity.dp(20), 0, activity.dp(20), activity.dp(16))
-            })
-        }
         val ready = data.books.filter { it.status == BookStatus.READY }
         data.shelves.forEach { shelf ->
             content.addView(section(shelf.name, shelf, ready.filter { data.shelfOf[it.id] == shelf.id }))
@@ -393,7 +396,7 @@ class NotesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
     private var notes: List<NoteItem> = emptyList()
     private var booksById: Map<Long, Book> = emptyMap()
     private val adapter = NotesAdapter()
-    private val empty = activity.text("Nenhuma nota ainda.\nSelecione um trecho num livro e toque em Nota.", 15f, colors.onSurfaceVariant).apply {
+    private val empty = activity.text("Nenhuma nota ainda.", 15f, colors.onSurfaceVariant).apply {
         gravity = Gravity.CENTER
         setPadding(activity.dp(32), activity.dp(48), activity.dp(32), activity.dp(32))
     }
