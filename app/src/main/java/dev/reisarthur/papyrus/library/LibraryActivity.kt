@@ -220,6 +220,10 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             val indicator = FrameLayout(context).apply {
                 addView(pill, FrameLayout.LayoutParams(-1, -1))
                 addView(icon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+                // a ondinha do toque fica só dentro da pílula (não enche o item inteiro) e acende
+                // quando o item é pressionado em qualquer ponto
+                ripple(colors.stateLayer(colors.onSurface), mask = roundRect(Color.WHITE, dpf(16)))
+                isDuplicateParentStateEnabled = true
             }
             val text = text(label, 12f, colors.onSurfaceVariant).apply {
                 gravity = Gravity.CENTER
@@ -230,9 +234,6 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
                 setPadding(0, dp(12), 0, dp(16))
                 addView(indicator, LinearLayout.LayoutParams(dp(64), dp(32)))
                 addView(text, LinearLayout.LayoutParams(-2, -2))
-                // ondinha do toque sobre o item inteiro (antes ficava presa à pílula e sumia
-                // quando a pílula mudava de cor)
-                ripple(colors.stateLayer(colors.onSurface))
                 setOnTouchListener { _, e ->
                     when (e.actionMasked) {
                         android.view.MotionEvent.ACTION_DOWN ->

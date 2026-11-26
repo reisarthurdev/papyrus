@@ -272,32 +272,28 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
 class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
-    private val content = activity.vertical().apply { setPadding(0, 0, 0, activity.dp(24)) }
+    // espaço no fim da lista para o botão "Nova estante" (fixo embaixo) não cobrir a última estante
+    private val content = activity.vertical().apply { setPadding(0, 0, 0, activity.dp(96)) }
 
-    override val view: View = ScrollView(activity).apply {
-        overScrollMode = View.OVER_SCROLL_ALWAYS
-        isVerticalScrollBarEnabled = false
-        addView(content)
+    override val view: View = FrameLayout(activity).apply {
+        addView(ScrollView(activity).apply {
+            overScrollMode = View.OVER_SCROLL_ALWAYS
+            isVerticalScrollBarEnabled = false
+            addView(content)
+        }, FrameLayout.LayoutParams(-1, -1))
+        // botão fixo na parte de baixo da aba, como um botão flutuante estendido do Material 3
+        addView(newShelfButton(), FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = activity.dp(16)
+        })
     }
 
     override fun bind(data: HomeData) {
         content.removeAllViews()
-        if (data.shelves.isEmpty()) {
-            // sem estantes: a aba é só o convite para criar a primeira
-            content.addView(newShelfButton(), LinearLayout.LayoutParams(-2, -2).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = activity.dp(48)
-            })
-            return
-        }
-        // dica + botão de nova estante
-        val top = activity.horizontal().apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(activity.dp(20), activity.dp(4), activity.dp(16), activity.dp(16))
-            addView(activity.text("Segure uma capa e arraste para outra estante para mover o livro.", 13f, colors.onSurfaceVariant), weight())
-            addView(newShelfButton(), LinearLayout.LayoutParams(-2, -2).apply { marginStart = activity.dp(12) })
-        }
-        content.addView(top)
+        // sem estantes: a aba é só o botão de criar a primeira (fixo embaixo)
+        if (data.shelves.isEmpty()) return
+        content.addView(activity.text("Segure uma capa e arraste para outra estante para mover o livro.", 13f, colors.onSurfaceVariant).apply {
+            setPadding(activity.dp(20), activity.dp(4), activity.dp(20), activity.dp(8))
+        })
         val ready = data.books.filter { it.status == BookStatus.READY }
         data.shelves.forEach { shelf ->
             content.addView(section(shelf.name, shelf, ready.filter { data.shelfOf[it.id] == shelf.id }))
@@ -307,13 +303,14 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
     private fun newShelfButton() = activity.horizontal().apply {
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(activity.dp(16), activity.dp(10), activity.dp(20), activity.dp(10))
-        ripple(colors.stateLayer(colors.onSurface), roundRect(Color.TRANSPARENT, activity.dpf(24), colors.outline, activity.dp(1)), roundRect(Color.WHITE, activity.dpf(24)))
+        setPadding(activity.dp(16), activity.dp(16), activity.dp(20), activity.dp(16))
+        elevation = activity.dpf(3)
+        ripple(colors.stateLayer(colors.onPrimaryContainer), roundRect(colors.primaryContainer, activity.dpf(16)), roundRect(Color.WHITE, activity.dpf(16)))
         addView(ImageView(activity).apply {
             setImageResource(R.drawable.ic_add)
-            setColorFilter(colors.primary)
-        }, LinearLayout.LayoutParams(activity.dp(18), activity.dp(18)).apply { marginEnd = activity.dp(8) })
-        addView(activity.text("Nova estante", 14f, colors.primary))
+            setColorFilter(colors.onPrimaryContainer)
+        }, LinearLayout.LayoutParams(activity.dp(24), activity.dp(24)).apply { marginEnd = activity.dp(12) })
+        addView(activity.text("Nova estante", 15f, colors.onPrimaryContainer))
         setOnClickListener { host.newShelf() }
     }
 
