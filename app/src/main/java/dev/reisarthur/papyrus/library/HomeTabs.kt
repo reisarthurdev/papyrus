@@ -1,13 +1,11 @@
 package dev.reisarthur.papyrus.library
 
 import android.app.Activity
-import android.content.ClipData
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.text.TextUtils
-import android.view.DragEvent
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -21,11 +19,15 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.reisarthur.papyrus.R
 import dev.reisarthur.papyrus.data.Book
+import dev.reisarthur.papyrus.data.BookFormat
 import dev.reisarthur.papyrus.data.BookStatus
 import dev.reisarthur.papyrus.data.Locator
 import dev.reisarthur.papyrus.data.NoteItem
+import dev.reisarthur.papyrus.data.Prefs
 import dev.reisarthur.papyrus.data.Shelf
 import dev.reisarthur.papyrus.ui.AppColors
+import dev.reisarthur.papyrus.ui.MenuEntry
+import dev.reisarthur.papyrus.ui.showM3Menu
 import dev.reisarthur.papyrus.ui.dp
 import dev.reisarthur.papyrus.ui.dpf
 import dev.reisarthur.papyrus.ui.horizontal
@@ -35,8 +37,9 @@ import dev.reisarthur.papyrus.ui.roundRect
 import dev.reisarthur.papyrus.ui.text
 import dev.reisarthur.papyrus.ui.vertical
 import dev.reisarthur.papyrus.ui.weight
-import kotlin.math.abs
 import dev.reisarthur.papyrus.ui.noScrollbars
+import dev.reisarthur.papyrus.ui.segmented
+import kotlin.math.abs
 
 /** Tudo que as abas mostram, carregado de uma vez do banco. */
 class HomeData(
@@ -57,6 +60,12 @@ interface HomeHost {
     fun moveToShelf(bookId: Long, shelfId: Long?)
     fun newShelf()
     fun shelfMenu(anchor: View, shelf: Shelf)
+    fun rescan()
+    fun pickFolder()
+    /** Nome da pasta escolhida (para mostrar nas Configurações); null = nenhuma. */
+    val folderName: String?
+    fun changeAppTheme(theme: Prefs.AppTheme)
+    fun exportData()
 }
 
 /** Uma aba da tela inicial: a view é criada uma vez e atualizada a cada [bind]. */
@@ -98,21 +107,39 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         // texto, e um título de duas linhas empurrava a capa para cima)
         isBaselineAligned = false
     }
-    private val header = activity.vertical().apply {
+    /** "Continuar lendo": só aparece com algum livro já começado. */
+    private val recentBlock = activity.vertical().apply {
         addView(activity.text("Continuar lendo", 22f, colors.onSurface).apply {
             setPadding(activity.dp(20), activity.dp(4), activity.dp(20), activity.dp(12))
         })
         addView(HorizontalScrollView(activity).noScrollbars().apply {
-            isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_ALWAYS
             addView(recentRow)
         })
-        addView(activity.text("Todos os livros", 22f, colors.onSurface).apply {
-            setPadding(activity.dp(20), activity.dp(28), activity.dp(20), activity.dp(8))
+    }
+    private val sortButton = ImageView(activity).apply {
+        setImageResource(R.drawable.ic_sort)
+        setColorFilter(colors.onSurfaceVariant)
+        setPadding(activity.dp(10), activity.dp(10), activity.dp(10), activity.dp(10))
+        ripple(colors.stateLayer(colors.onSurface), mask = oval(Color.WHITE))
+        contentDescription = "Ordenar e filtrar"
+        setOnClickListener { showSortMenu() }
+    }
+    private val allTitle = activity.text("Todos os livros", 22f, colors.onSurface)
+    private val header = activity.vertical().apply {
+        addView(recentBlock)
+        // "Todos os livros" com o botão de ordenar/filtrar no canto direito
+        addView(activity.horizontal().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(activity.dp(20), activity.dp(20), activity.dp(4), activity.dp(4))
+            addView(allTitle, weight())
+            addView(sortButton, LinearLayout.LayoutParams(activity.dp(44), activity.dp(44)))
         })
     }
-    /** Cabeçalho só aparece com algum livro já começado; envolto para poder sumir na ListView. */
     private val headerHolder = FrameLayout(activity).apply { addView(header) }
+    private var allBooks: List<Book> = emptyList()
+    /** Compara títulos/autores como gente: ignora acentos e maiúsculas ("Ética" junto de "etica"). */
+    private val collator = java.text.Collator.getInstance(java.util.Locale("pt", "BR")).apply { strength = java.text.Collator.PRIMARY }
 
     override val view: View = ListView(activity).noScrollbars().apply {
         // "esticadinha" ao puxar além do fim (padrão do Android 12+), mesmo com poucos livros
@@ -133,15 +160,49 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
     }
 
     override fun bind(data: HomeData) {
+        allBooks = data.books
         val recent = data.books.filter { it.lastOpened > 0 && it.status == BookStatus.READY }
             .sortedByDescending { it.lastOpened }.take(RECENT)
-        header.visibility = if (recent.isEmpty()) View.GONE else View.VISIBLE
+        recentBlock.visibility = if (recent.isEmpty()) View.GONE else View.VISIBLE
         bindRecent(recent)
+        applySort()
+    }
+
+    /** Ordem e filtro escolhidos no botão ao lado de "Todos os livros". */
+    private fun applySort() {
+        val format = Prefs.libraryFormat
+        val filtered = allBooks.filter { format.isEmpty() || it.format.name == format }
+        val sorted = when (Prefs.librarySort) {
+            // nunca abertos vão para o fim, em ordem alfabética
+            Prefs.LibrarySort.RECENT ->
+                filtered.sortedWith(compareByDescending<Book> { it.lastOpened }.thenComparator { a, b -> collator.compare(a.title, b.title) })
+            Prefs.LibrarySort.ADDED -> filtered.sortedByDescending { it.addedAt }
+            Prefs.LibrarySort.TITLE -> filtered.sortedWith { a, b -> collator.compare(a.title, b.title) }
+            Prefs.LibrarySort.AUTHOR ->
+                // sem autor vai para o fim
+                filtered.sortedWith(compareBy<Book> { it.author.isBlank() }.thenComparator { a, b -> collator.compare(a.author, b.author) }
+                    .thenComparator { a, b -> collator.compare(a.title, b.title) })
+            Prefs.LibrarySort.PROGRESS -> filtered.sortedByDescending { it.progress }
+        }
+        allTitle.text = if (format.isEmpty()) "Todos os livros" else "Livros $format"
         // a importação avisa várias vezes: só redesenha se algo mudou de fato
-        if (data.books != books) {
-            books = data.books
+        if (sorted != books) {
+            books = sorted
             adapter.notifyDataSetChanged()
         }
+    }
+
+    private fun showSortMenu() {
+                val check = { on: Boolean -> if (on) R.drawable.ic_check else null }
+        val formats = listOf("" to "Todos os formatos") +
+            BookFormat.entries.map { it.name to "Só ${it.name}" }
+        activity.showM3Menu(sortButton, colors.dark,
+            Prefs.LibrarySort.entries.map { sort ->
+                MenuEntry(check(Prefs.librarySort == sort), sort.label) { Prefs.librarySort = sort; applySort() }
+            } + formats.map { (key, label) ->
+                MenuEntry(check(Prefs.libraryFormat == key), label) { Prefs.libraryFormat = key; applySort() }
+            },
+        )
     }
 
     // ---- recentes: capas grandes, roláveis na horizontal ----
@@ -269,7 +330,7 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 }
 
 // =====================================================================================
-// Estantes: carrosséis de capas criados pelo usuário; arrastar uma capa para outra estante move o livro
+// Estantes: carrosséis de capas criados pelo usuário
 // =====================================================================================
 
 /** Altura comum dos avisos de "vazio" (estantes e notas ficam alinhados). */
@@ -310,7 +371,7 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         setOnClickListener { host.newShelf() }
     }
 
-    /** Uma estante: nome + quantidade + ⋮, e um carrossel de capas. Recebe capas arrastadas. */
+    /** Uma estante: nome + quantidade + ⋮, e um carrossel de capas. */
     private fun section(shelf: Shelf, books: List<Book>): View {
         val box = activity.vertical().apply { setPadding(0, activity.dp(8), 0, activity.dp(20)) }
         val head = activity.horizontal().apply {
@@ -342,16 +403,6 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
             })
         }
 
-        // destino do arraste: a estante inteira (nome + capas) acende enquanto a capa está sobre ela
-        box.setOnDragListener { v, e ->
-            when (e.action) {
-                DragEvent.ACTION_DRAG_STARTED -> e.localState is Long
-                DragEvent.ACTION_DRAG_ENTERED -> { v.background = roundRect(colors.secondaryContainer, activity.dpf(20)); true }
-                DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> { v.background = null; true }
-                DragEvent.ACTION_DROP -> { host.moveToShelf(e.localState as Long, shelf.id); true }
-                else -> true
-            }
-        }
         return box
     }
 
@@ -363,12 +414,6 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
             contentDescription = book.title
             layoutParams = LinearLayout.LayoutParams(w, w * 3 / 2).apply { marginEnd = activity.dp(10) }
             setOnClickListener { host.openBook(book) }
-            // segurar e arrastar: a própria capa vira a "sombra" que acompanha o dedo
-            setOnLongClickListener { v ->
-                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                v.startDragAndDrop(ClipData.newPlainText("livro", book.title), View.DragShadowBuilder(v), book.id, 0)
-                true
-            }
         }
     }
 
@@ -435,17 +480,26 @@ class NotesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         }
     }
 
+    /** Sem notas: o aviso fica numa rolagem própria só para ainda dar a "esticadinha" ao puxar. */
+    private val emptyScroll = ScrollView(activity).noScrollbars().apply {
+        overScrollMode = View.OVER_SCROLL_ALWAYS
+        isFillViewport = true
+        addView(FrameLayout(activity).apply {
+            // mesma altura e mesmo centro do botão "Nova estante" na aba Estantes vazia
+            addView(empty, FrameLayout.LayoutParams(-1, activity.dp(46), Gravity.TOP).apply { topMargin = activity.emptyStateTop() })
+        })
+    }
+
     override val view: View = FrameLayout(activity).apply {
         addView(list)
-        // mesma altura e mesmo centro do botão "Nova estante" na aba Estantes vazia
-        addView(empty, FrameLayout.LayoutParams(-1, activity.dp(46), Gravity.TOP).apply { topMargin = activity.emptyStateTop() })
+        addView(emptyScroll, FrameLayout.LayoutParams(-1, -1))
     }
 
     override fun bind(data: HomeData) {
         booksById = data.books.associateBy { it.id }
         // notas de livros que não estão na pasta agora ficam guardadas, mas não aparecem
         val visible = data.notes.filter { booksById[it.annotation.bookId]?.status == BookStatus.READY }
-        empty.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
+        emptyScroll.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
         if (visible != notes) {
             notes = visible
             adapter.notifyDataSetChanged()
@@ -503,6 +557,66 @@ class NotesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
             wrapper.addView(row, FrameLayout.LayoutParams(-1, -2))
             wrapper.tag = Holder(strip, note, quote, book)
             return wrapper
+        }
+    }
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Configurações: pasta, atualizar, tema do app e exportar dados
+// ---------------------------------------------------------------------------------------------
+
+class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
+
+    private val folderRow = row(R.drawable.ic_folder, "Pasta de livros", "") { host.pickFolder() }
+
+    private val content = activity.vertical().apply {
+        setPadding(0, activity.dp(4), 0, activity.dp(24))
+        addView(sectionTitle("Biblioteca"))
+        addView(folderRow)
+        addView(row(R.drawable.ic_refresh, "Atualizar biblioteca", "Procura livros novos ou alterados na pasta") { host.rescan() })
+
+        addView(sectionTitle("Aparência"))
+        addView(row(R.drawable.ic_palette, "Tema do app", "O tema de cada livro é escolhido dentro do leitor", null))
+        val themes = listOf(Prefs.AppTheme.LIGHT, Prefs.AppTheme.DARK, Prefs.AppTheme.SYSTEM)
+        addView(activity.segmented(colors.dark, listOf("Claro", "Escuro", "Sistema"), themes.indexOf(Prefs.appTheme)) {
+            host.changeAppTheme(themes[it])
+        }, LinearLayout.LayoutParams(-1, -2).apply { setMargins(activity.dp(20), activity.dp(4), activity.dp(20), activity.dp(8)) })
+
+        addView(sectionTitle("Dados"))
+        addView(row(R.drawable.ic_export, "Exportar dados", "Notas, marcadores, estantes, progresso e preferências em um arquivo .json") { host.exportData() })
+    }
+
+    override val view: View = ScrollView(activity).noScrollbars().apply {
+        overScrollMode = View.OVER_SCROLL_ALWAYS
+        isFillViewport = true
+        addView(content)
+    }
+
+    override fun bind(data: HomeData) {
+        folderRow.findViewWithTag<TextView>("sub").text = host.folderName ?: "Nenhuma pasta escolhida"
+    }
+
+    private fun sectionTitle(label: String) = activity.text(label, 14f, colors.primary).apply {
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setPadding(activity.dp(20), activity.dp(20), activity.dp(20), activity.dp(4))
+    }
+
+    /** Linha de configuração: ícone, título e descrição. Sem [onClick] vira só um rótulo. */
+    private fun row(icon: Int, title: String, subtitle: String, onClick: (() -> Unit)?) = activity.horizontal().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(activity.dp(20), activity.dp(14), activity.dp(20), activity.dp(14))
+        addView(ImageView(activity).apply {
+            setImageResource(icon)
+            setColorFilter(colors.onSurfaceVariant)
+        }, LinearLayout.LayoutParams(activity.dp(24), activity.dp(24)).apply { marginEnd = activity.dp(20) })
+        addView(activity.vertical().apply {
+            addView(activity.text(title, 16f, colors.onSurface))
+            addView(activity.text(subtitle, 14f, colors.onSurfaceVariant).apply { tag = "sub" })
+        }, weight())
+        if (onClick != null) {
+            ripple(colors.stateLayer(colors.onSurface))
+            setOnClickListener { onClick() }
         }
     }
 }

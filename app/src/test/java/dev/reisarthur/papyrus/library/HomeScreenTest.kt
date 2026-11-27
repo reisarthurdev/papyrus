@@ -21,7 +21,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * Abre a tela inicial com livros, estantes e notas de exemplo e confere as três abas
+ * Abre a tela inicial com livros, estantes e notas de exemplo e confere as quatro abas, a troca de tema e a exportação
  * (e salva imagens delas quando PAPYRUS_DEBUG_DIR está definido).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -33,6 +33,7 @@ class HomeScreenTest {
     fun abasMostramLivrosEstantesENotas() {
         val db = Database.instance
         Prefs.libraryTreeUri = "content://teste"
+        Prefs.appTheme = Prefs.AppTheme.SYSTEM
         val titles = listOf("Uma breve história da filosofia", "Tópicos de Física – Volume 1", "Dom Casmurro", "O Cortiço")
         val ids = titles.mapIndexed { i, t ->
             val id = db.insertBook("k$i", "content://x/$i", "$t.epub", if (i == 1) BookFormat.PDF else BookFormat.EPUB)
@@ -53,25 +54,42 @@ class HomeScreenTest {
         shadowOf(android.os.Looper.getMainLooper()).idle()
 
         val root = activity.window.decorView
-        val names = listOf("biblioteca", "estantes", "notas")
+        val labels = listOf("Biblioteca", "Estantes", "Notas", "Configurações")
+        val names = listOf("biblioteca", "estantes", "notas", "configuracoes")
         val texts = ArrayList<String>()
         names.forEachIndexed { i, name ->
             // toca na aba pela barra de baixo
-            findText(root, listOf("Biblioteca", "Estantes", "Notas")[i]).last().let { tap(it.parent as View) }
+            findText(root, labels[i]).last().let { tap(it.parent as View) }
             shadowOf(android.os.Looper.getMainLooper()).idle()
             Thread.sleep(300)
             shadowOf(android.os.Looper.getMainLooper()).idle()
-            root.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(root.height, View.MeasureSpec.EXACTLY))
-            root.layout(0, 0, root.width, root.height)
-            texts += visibleTexts(root).joinToString(" | ")
-            System.getenv("PAPYRUS_DEBUG_DIR")?.let { d ->
-                val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
-                root.draw(Canvas(bmp))
-                File(d).mkdirs()
-                File(d, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            }
+            texts += capture(root, name)
         }
         texts.forEach(::println)
+
+        // tema claro forçado: a tela é remontada com as cores novas
+        activity.changeAppTheme(Prefs.AppTheme.LIGHT)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        Thread.sleep(400)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("tema não mudou", !activity.colors.dark)
+        val light = capture(activity.window.decorView, "configuracoes-claro")
+        assertTrue(light.contains("Tema do app"))
+        findText(activity.window.decorView, "Biblioteca").last().let { tap(it.parent as View) }
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        Thread.sleep(300)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        capture(activity.window.decorView, "biblioteca-claro")
+        activity.changeAppTheme(Prefs.AppTheme.SYSTEM)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        // exportação: o JSON leva livros, estante e nota
+        val json = dev.reisarthur.papyrus.data.Backup.export(db)
+        val first = json.getJSONArray("books").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            .first { it.getString("title") == titles[0] }
+        assertTrue(first.getString("shelf") == "Filosofia")
+        assertTrue(first.getJSONArray("annotations").getJSONObject(0).getString("note").startsWith("Sócrates"))
+        assertTrue(!json.getJSONObject("settings").has("tree"))
 
         // deslizar o dedo para a esquerda no meio da Biblioteca leva para Estantes
         findText(root, "Biblioteca").last().let { tap(it.parent as View) }
@@ -85,9 +103,23 @@ class HomeScreenTest {
         pager.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP, 300f, 200))
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertTrue("deslizar não trocou de aba", pager.current == 1)
-        assertTrue(texts[0].contains("Continuar lendo") && texts[0].contains("Dom Casmurro"))
+        assertTrue(texts[0].contains("Continuar lendo") && texts[0].contains("Dom Casmurro") && texts[0].contains("Todos os livros"))
         assertTrue(texts[1].contains("Filosofia") && texts[1].contains("Nova estante") && !texts[1].contains("Sem estante"))
         assertTrue(texts[2].contains("Sócrates perguntava") && texts[2].contains("Uma breve história da filosofia"))
+        assertTrue(texts[3].contains("Tema do app") && texts[3].contains("Exportar dados") && texts[3].contains("Pasta de livros"))
+    }
+
+    /** Mede, desenha (salva PNG se PAPYRUS_DEBUG_DIR existir) e devolve os textos visíveis. */
+    private fun capture(root: View, name: String): String {
+        root.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(root.height, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, root.width, root.height)
+        System.getenv("PAPYRUS_DEBUG_DIR")?.let { d ->
+            val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+            root.draw(Canvas(bmp))
+            File(d).mkdirs()
+            File(d, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        return visibleTexts(root).joinToString(" | ")
     }
 
     /** Toque de verdade (encostar e soltar), como o dedo faz na barra de abas. */

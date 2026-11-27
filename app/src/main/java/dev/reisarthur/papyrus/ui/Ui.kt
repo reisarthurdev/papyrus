@@ -23,8 +23,26 @@ fun Context.dp(v: Number): Int =
 fun Context.dpf(v: Number): Float =
     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics)
 
-fun Context.isNightMode(): Boolean =
-    (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+/** Escuro ou claro conforme o tema escolhido nas Configurações (ou o do sistema). */
+fun Context.isNightMode(): Boolean = when (dev.reisarthur.papyrus.data.Prefs.appTheme) {
+    dev.reisarthur.papyrus.data.Prefs.AppTheme.LIGHT -> false
+    dev.reisarthur.papyrus.data.Prefs.AppTheme.DARK -> true
+    dev.reisarthur.papyrus.data.Prefs.AppTheme.SYSTEM ->
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+}
+
+/** Ícones da barra de status/navegação escuros no tema claro e claros no escuro. */
+fun android.view.Window.systemBarIcons(dark: Boolean) {
+    if (android.os.Build.VERSION.SDK_INT >= 30) {
+        val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        insetsController?.setSystemBarsAppearance(if (dark) 0 else light, light)
+    } else {
+        @Suppress("DEPRECATION")
+        decorView.systemUiVisibility = if (dark) decorView.systemUiVisibility and android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+        else decorView.systemUiVisibility or android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+    }
+}
 
 /**
  * Papéis de cor do Material 3 (Material You).

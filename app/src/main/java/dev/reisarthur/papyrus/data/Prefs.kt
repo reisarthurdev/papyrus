@@ -17,6 +17,31 @@ object Prefs {
         get() = sp.getString("tree", null)
         set(v) = sp.edit().putString("tree", v).apply()
 
+    /** Tema das telas do app (não do leitor): seguir o sistema, sempre claro ou sempre escuro. */
+    enum class AppTheme { SYSTEM, LIGHT, DARK }
+
+    var appTheme: AppTheme
+        get() = AppTheme.entries.getOrElse(sp.getInt("appTheme", 0)) { AppTheme.SYSTEM }
+        set(v) = sp.edit().putInt("appTheme", v.ordinal).apply()
+
+    /** Ordem da lista "Todos os livros". */
+    enum class LibrarySort(val label: String) {
+        RECENT("Lidos por último"), ADDED("Adicionados por último"), TITLE("Título (A–Z)"),
+        AUTHOR("Autor (A–Z)"), PROGRESS("Progresso"),
+    }
+
+    var librarySort: LibrarySort
+        get() = LibrarySort.entries.getOrElse(sp.getInt("librarySort", 0)) { LibrarySort.RECENT }
+        set(v) = sp.edit().putInt("librarySort", v.ordinal).apply()
+
+    /** Filtro de formato da lista ("" = todos; senão o nome do formato: EPUB, PDF, TXT). */
+    var libraryFormat: String
+        get() = sp.getString("libraryFormat", "") ?: ""
+        set(v) = sp.edit().putString("libraryFormat", v).apply()
+
+    /** Todas as preferências, para a exportação (sem a pasta: ela só vale neste aparelho). */
+    fun exportable(): Map<String, Any?> = sp.all.filterKeys { it != "tree" }
+
     /** Livro aberto no leitor agora (-1 = nenhum). O tema é lembrado por livro. */
     var openBookId: Long = -1
 

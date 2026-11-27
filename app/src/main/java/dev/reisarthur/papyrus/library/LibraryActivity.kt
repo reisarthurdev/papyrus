@@ -19,6 +19,7 @@ import android.widget.TextView
 import android.widget.Toast
 import dev.reisarthur.papyrus.R
 import dev.reisarthur.papyrus.data.Book
+import dev.reisarthur.papyrus.data.Backup
 import dev.reisarthur.papyrus.data.BookFiles
 import dev.reisarthur.papyrus.data.BookStatus
 import dev.reisarthur.papyrus.data.Database
@@ -28,7 +29,9 @@ import dev.reisarthur.papyrus.data.Shelf
 import dev.reisarthur.papyrus.reader.ReaderActivity
 import dev.reisarthur.papyrus.ui.MenuEntry
 import dev.reisarthur.papyrus.ui.alert
+import dev.reisarthur.papyrus.ui.AppColors
 import dev.reisarthur.papyrus.ui.appColors
+import dev.reisarthur.papyrus.ui.systemBarIcons
 import dev.reisarthur.papyrus.ui.dp
 import dev.reisarthur.papyrus.ui.dpf
 import dev.reisarthur.papyrus.ui.flatButton
@@ -45,15 +48,18 @@ import dev.reisarthur.papyrus.util.Bg
 import dev.reisarthur.papyrus.ui.noScrollbars
 
 /**
- * Tela inicial, com três abas na barra de baixo (Material 3):
- * - Biblioteca: livros lidos por último em destaque + todos os livros;
- * - Estantes: prateleiras do usuário (arrastar capas entre elas);
- * - Notas: todas as notas escritas, com o livro de origem.
+ * Tela inicial, com quatro abas na barra de baixo (Material 3):
+ * - Biblioteca: livros lidos por último em destaque + todos os livros (ordenar/filtrar);
+ * - Estantes: prateleiras do usuário, em carrosséis;
+ * - Notas: todas as notas escritas, com o livro de origem;
+ * - Configurações: pasta, atualizar, tema do app e exportar dados.
  * Os livros vêm da pasta escolhida pelo usuário; nada é baixado da internet.
  */
 class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
-    override val colors by lazy { appColors }
+    /** Cores do tema atual; trocadas (junto com todas as views) quando o tema do app muda. */
+    override var colors = AppColors(false)
+        private set
     override val covers by lazy { Covers(this) }
     private val db get() = Database.instance
     private var data = HomeData(emptyList(), emptyList(), emptyMap(), emptyList())
@@ -64,16 +70,15 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     /** Rolagem em volta da tela vazia: só existe para dar a "esticadinha" ao puxar, como na lista. */
     private lateinit var emptyScroll: ScrollView
     private lateinit var pager: SwipePager
-    /** ⋮ com as ações da pasta: só aparece na aba Biblioteca. */
-    private lateinit var more: ImageView
     private lateinit var nav: LinearLayout
-    private val tabs by lazy { listOf(LibraryTab(this, this), ShelvesTab(this, this), NotesTab(this, this)) }
+    private lateinit var tabs: List<HomeTab>
     private var current = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         current = savedInstanceState?.getInt(STATE_TAB) ?: 0
-        setContentView(buildViews())
+        colors = appColors
+        setContent()
         selectTab(current, animate = false)
         LibraryManager.addListener(this)
         // importação que já estava rodando (app reaberto no meio dela): mostra o progresso atual
@@ -112,31 +117,37 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     private fun reload() {
         Bg.load({ HomeData(db.books(), db.shelves(), db.shelfOfBooks(), db.notes()) }) { r ->
             data = r.getOrNull() ?: return@load
-            tabs.forEach { it.bind(data) }
-            updateEmptyState()
+            bindAll()
         }
+    }
+
+    private fun bindAll() {
+        tabs.forEach { it.bind(data) }
+        updateEmptyState()
     }
 
     // ---------------- Interface ----------------
 
+    /** Põe a tela montada e acerta os ícones das barras do sistema (precisa da janela já com conteúdo). */
+    private fun setContent() {
+        setContentView(buildViews())
+        window.systemBarIcons(colors.dark)
+    }
+
+    /** Monta a tela toda com as [colors] atuais (de novo a cada troca de tema). */
     private fun buildViews(): View {
+        tabs = listOf(LibraryTab(this, this), ShelvesTab(this, this), NotesTab(this, this), SettingsTab(this, this))
+        navItems.clear()
         val root = vertical().apply { setBackgroundColor(colors.surface) }
 
-        // barra superior: título da aba à esquerda, ⋮ com as ações da biblioteca à direita
-        val bar = horizontal().apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(20), dp(8), dp(4), dp(8))
+        // barra superior: título da aba (desliza para o lado ao trocar de aba)
+        val bar = FrameLayout(this).apply {
+            minimumHeight = dp(64)
+            setPadding(dp(20), dp(8), dp(20), dp(8))
         }
-        title = text("Biblioteca", 30f, colors.onSurface)
-        bar.addView(title, weight())
-        more = icon(R.drawable.ic_more) {
-            showM3Menu(more, isNightMode(), listOf(
-                MenuEntry(R.drawable.ic_refresh, "Atualizar") { rescan() },
-                MenuEntry(R.drawable.ic_folder, "Escolher pasta de livros") { pickFolder() },
-            ))
-        }.apply { contentDescription = "Mais opções" }
-        bar.addView(more)
-        root.addView(bar)
+        title = text(TAB_TITLES[current], 30f, colors.onSurface)
+        bar.addView(title, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.START))
+        root.addView(bar, LinearLayout.LayoutParams(-1, -2))
 
         statusBar = horizontal().apply {
             setPadding(dp(16), dp(10), dp(16), dp(10))
@@ -191,8 +202,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             // Android 8 a 10: desenha atrás da barra de status, como no 11+
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-                (if (isNightMode()) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         }
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(colors.surface))
@@ -215,6 +225,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             R.drawable.ic_book to "Biblioteca",
             R.drawable.ic_shelves to "Estantes",
             R.drawable.ic_notes to "Notas",
+            R.drawable.ic_settings to "Configurações",
         ).forEachIndexed { i, (iconRes, label) ->
             val pill = View(context).apply { background = roundRect(colors.secondaryContainer, dpf(16)) }
             val icon = ImageView(context).apply { setImageResource(iconRes) }
@@ -269,10 +280,9 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
     private fun selectTab(index: Int, animate: Boolean = true) {
         val changed = index != current
+        val direction = index.compareTo(current)
         current = index
-        title.text = TAB_TITLES[index]
-        // invisível (não "sumido"): a barra mantém a altura e o título não pula ao trocar de aba
-        more.visibility = if (index == 0) View.VISIBLE else View.INVISIBLE
+        if (changed) slideTitle(TAB_TITLES[index], direction) else title.text = TAB_TITLES[index]
         pager.select(index, animate)
         navItems.forEachIndexed { i, item ->
             val active = i == index
@@ -293,6 +303,77 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             item.label.typeface = if (active) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
         }
         updateEmptyState()
+    }
+
+    /**
+     * Troca o título com um deslize suave para o mesmo lado das páginas: indo para a aba da
+     * direita, o título velho sai pela esquerda e o novo entra pela direita (e vice-versa).
+     */
+    private fun slideTitle(text: String, direction: Int) {
+        val shift = dpf(28) * direction
+        title.animate().cancel()
+        title.animate().translationX(-shift).alpha(0f).setDuration(110)
+            .setInterpolator(android.view.animation.AccelerateInterpolator())
+            .withEndAction {
+                title.text = text
+                title.translationX = shift
+                title.animate().translationX(0f).alpha(1f).setDuration(220)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+            }.start()
+    }
+
+    // ---------------- Tema do app ----------------
+
+    override fun changeAppTheme(theme: Prefs.AppTheme) {
+        Prefs.appTheme = theme
+        val next = appColors
+        if (next.dark == colors.dark) return // ex.: "Sistema" com o sistema já no mesmo tema
+        // Uma "foto" da tela antiga cobre tudo; por baixo a tela é remontada inteira com as cores
+        // novas (então tudo muda no mesmo quadro) e a foto some num fade.
+        val decor = window.decorView as FrameLayout
+        val shot = if (decor.width > 0 && decor.height > 0) {
+            android.graphics.Bitmap.createBitmap(decor.width, decor.height, android.graphics.Bitmap.Config.ARGB_8888)
+                .also { decor.draw(android.graphics.Canvas(it)) }
+        } else null
+        colors = next
+        setContent()
+        selectTab(current, animate = false)
+        showStatus(LibraryManager.status)
+        bindAll()
+        if (shot != null) {
+            val cover = ImageView(this).apply { setImageBitmap(shot) }
+            decor.addView(cover, FrameLayout.LayoutParams(-1, -1))
+            cover.animate().alpha(0f).setDuration(320).setInterpolator(android.view.animation.DecelerateInterpolator())
+                .withEndAction { decor.removeView(cover); shot.recycle() }.start()
+        }
+    }
+
+    // ---------------- Exportar ----------------
+
+    override val folderName: String?
+        get() = Prefs.libraryTreeUri?.let { uri ->
+            runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(uri)) }.getOrNull()
+                ?.substringAfter(':')?.ifEmpty { "Armazenamento interno" }
+        }
+
+    override fun exportData() {
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "papyrus-backup-$day.json")
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, REQ_EXPORT)
+    }
+
+    private fun writeExport(uri: Uri) {
+        Bg.load({
+            val json = Backup.export(db)
+            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toString(2).toByteArray()) }
+        }) { r ->
+            Toast.makeText(this, if (r.isSuccess) "Dados exportados." else "Não foi possível exportar.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun systemBarInsets(insets: WindowInsets): Pair<Int, Int> =
@@ -332,7 +413,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         } else if (LibraryManager.status != null) {
             "Procurando livros…"
         } else {
-            "Nenhum PDF, EPUB ou TXT encontrado nessa pasta.\nCopie seus livros para lá e toque em Atualizar no menu ⋮."
+            "Nenhum PDF, EPUB ou TXT encontrado nessa pasta.\nCopie seus livros para lá e toque em Atualizar biblioteca nas Configurações."
         }
     }
 
@@ -341,15 +422,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         status.text = msg.orEmpty()
     }
 
-    private fun icon(res: Int, onClick: () -> Unit) = ImageView(this).apply {
-        setImageResource(res)
-        setColorFilter(colors.onSurfaceVariant)
-        setPadding(dp(12), dp(12), dp(12), dp(12))
-        ripple(colors.stateLayer(colors.onSurface), mask = oval(Color.WHITE))
-        setOnClickListener { onClick() }
-    }
-
-    private fun rescan() {
+    override fun rescan() {
         if (Prefs.libraryTreeUri == null) pickFolder() else LibraryManager.scan(this)
     }
 
@@ -542,7 +615,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
     // ---------------- Pasta (SAF) ----------------
 
-    private fun pickFolder() {
+    override fun pickFolder() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
@@ -562,15 +635,17 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
                 runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
                     .onFailure { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 Prefs.libraryTreeUri = uri.toString()
-                updateEmptyState()
+                bindAll()
                 LibraryManager.scan(this)
             }
+            REQ_EXPORT -> data.data?.let(::writeExport)
         }
     }
 
     private companion object {
         const val REQ_FOLDER = 10
+        const val REQ_EXPORT = 11
         const val STATE_TAB = "tab"
-        val TAB_TITLES = listOf("Biblioteca", "Estantes", "Notas")
+        val TAB_TITLES = listOf("Biblioteca", "Estantes", "Notas", "Configurações")
     }
 }
