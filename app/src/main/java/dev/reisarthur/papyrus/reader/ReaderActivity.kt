@@ -24,7 +24,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ProgressBar
-import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import dev.reisarthur.papyrus.R
@@ -42,7 +41,7 @@ import dev.reisarthur.papyrus.ui.AppColors
 import dev.reisarthur.papyrus.ui.HighlightColor
 import dev.reisarthur.papyrus.ui.MenuEntry
 import dev.reisarthur.papyrus.ui.showM3Menu
-import dev.reisarthur.papyrus.ui.tintM3
+import dev.reisarthur.papyrus.ui.M3Slider
 import dev.reisarthur.papyrus.ui.alert
 import dev.reisarthur.papyrus.ui.ReaderTheme
 import dev.reisarthur.papyrus.ui.dp
@@ -82,7 +81,7 @@ class ReaderActivity : Activity(),
     private lateinit var ribbon: RibbonAnimView
     private lateinit var bottomBar: LinearLayout
     private lateinit var pageLabel: TextView
-    private lateinit var seek: SeekBar
+    private lateinit var seek: M3Slider
     private lateinit var moreButton: ImageView
     private lateinit var loading: LinearLayout
     private lateinit var loadingText: TextView
@@ -736,15 +735,13 @@ class ReaderActivity : Activity(),
 
         // ---- barra inferior única: linha do tempo + [voltar | Página X de N | ⋮] ----
         bottomBar = vertical().apply { setPadding(dp(12), dp(10), dp(12), dp(6)) }
-        seek = SeekBar(this).apply {
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) { if (fromUser) updatePageLabels(p) }
-                override fun onStartTrackingTouch(s: SeekBar) = Unit
-                override fun onStopTrackingTouch(s: SeekBar) {
-                    curl.showPage(s.progress)
-                    onPageShown()
-                }
-            })
+        // linha do tempo: arrastando, só o número da página muda; ao soltar, vai para a página
+        seek = M3Slider(this).apply {
+            onChange = { p, fromUser -> if (fromUser) updatePageLabels(p) }
+            onRelease = { p ->
+                curl.showPage(p)
+                onPageShown()
+            }
         }
         bottomBar.addView(seek, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(8), 0, dp(8), dp(2)) })
         val actions = horizontal()
@@ -815,7 +812,7 @@ class ReaderActivity : Activity(),
         chromeIcons.forEach { it.setColorFilter(c.onSurfaceVariant) }
         chromeTexts.forEach { it.setTextColor(c.onSurface) }
         pageLabel.setTextColor(c.onSurfaceVariant)
-        seek.tintM3(c)
+        seek.setColors(c)
         loading.findViewWithTag<ProgressBar>("spinner")?.indeterminateTintList = android.content.res.ColorStateList.valueOf(c.primary)
         overlay.accent = c.primary
         if (Build.VERSION.SDK_INT >= 30) {

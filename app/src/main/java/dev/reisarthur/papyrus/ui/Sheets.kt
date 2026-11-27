@@ -16,7 +16,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 
@@ -524,13 +523,7 @@ fun Activity.segmented(
     return row
 }
 
-/** Pinta SeekBar e Switch com as cores primárias do tema. */
-fun SeekBar.tintM3(colors: AppColors) {
-    progressTintList = ColorStateList.valueOf(colors.primary)
-    progressBackgroundTintList = ColorStateList.valueOf(colors.secondaryContainer)
-    thumbTintList = ColorStateList.valueOf(colors.primary)
-}
-
+/** Pinta o Switch com as cores primárias do tema. */
 fun Switch.tintM3(colors: AppColors) {
     val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
     thumbTintList = ColorStateList(states, intArrayOf(colors.onPrimary, colors.outline))
