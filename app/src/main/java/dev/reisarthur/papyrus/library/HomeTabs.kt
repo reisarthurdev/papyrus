@@ -191,7 +191,7 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
     }
 
     /** Ordem e filtro escolhidos no botão ao lado de "Todos os livros". */
-    private fun applySort() {
+    private fun applySort(animate: Boolean = false) {
         recentBlock.visibility = if (recentCount == 0 || query.isNotEmpty()) View.GONE else View.VISIBLE
         val filtered = if (query.isEmpty()) allBooks else allBooks.filter { plain("${it.title} ${it.author} ${it.fileName}").contains(query) }
         val byTitle = Comparator<Book> { a, b -> collator.compare(a.title, b.title) }
@@ -211,16 +211,50 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         }
         // a importação avisa várias vezes: só redesenha se algo mudou de fato
         if (sorted != books) {
-            books = sorted
-            adapter.notifyDataSetChanged()
+            if (animate) animateReorder { books = sorted; adapter.notifyDataSetChanged() }
+            else { books = sorted; adapter.notifyDataSetChanged() }
         }
+    }
+
+    /**
+     * Troca de ordem animada: cada livro visível desliza da posição antiga para a nova (o
+     * "embaralhar"); os que não estavam na tela entram subindo com um fade.
+     */
+    private fun animateReorder(change: () -> Unit) {
+        val list = view as ListView
+        fun idAt(child: Int) = books.getOrNull(list.firstVisiblePosition + child - list.headerViewsCount)?.id
+        val before = HashMap<Long, Int>()
+        for (i in 0 until list.childCount) idAt(i)?.let { before[it] = list.getChildAt(i).top }
+        change()
+        list.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                list.viewTreeObserver.removeOnPreDrawListener(this)
+                var entering = 0
+                for (i in 0 until list.childCount) {
+                    val id = idAt(i) ?: continue
+                    val row = list.getChildAt(i)
+                    row.animate().cancel()
+                    val oldTop = before[id]
+                    if (oldTop != null) {
+                        row.translationY = (oldTop - row.top).toFloat()
+                        row.alpha = 1f
+                        row.animate().translationY(0f).setStartDelay(0)
+                    } else {
+                        row.translationY = activity.dpf(24)
+                        row.alpha = 0f
+                        row.animate().translationY(0f).alpha(1f).setStartDelay(60L + 30L * entering++)
+                    }.setDuration(340).setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
+                }
+                return true
+            }
+        })
     }
 
     private fun toggleDirection() {
         Prefs.sortAscending = !Prefs.sortAscending
         directionButton.animate().rotation(if (Prefs.sortAscending) 0f else 180f).setDuration(260)
             .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
-        applySort()
+        applySort(animate = true)
     }
 
     /** Busca por título, autor ou nome do arquivo, sem ligar para acentos e maiúsculas. */
@@ -236,7 +270,7 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
     private fun showSortMenu() {
         activity.showM3Menu(sortButton, colors.dark, Prefs.LibrarySort.entries.map { sort ->
-            MenuEntry(if (Prefs.librarySort == sort) R.drawable.ic_check else null, sort.label) { Prefs.librarySort = sort; applySort() }
+            MenuEntry(if (Prefs.librarySort == sort) R.drawable.ic_check else null, sort.label) { Prefs.librarySort = sort; applySort(animate = true) }
         })
     }
 
@@ -655,9 +689,9 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
         })
     }
 
-    // cabe na tela: não rola nem "estica". (Só rola se a tela for pequena demais para tudo.)
+    // cabe na tela: não rola (só se a tela for pequena demais para tudo)
     override val view: View = ScrollView(activity).noScrollbars().apply {
-        overScrollMode = View.OVER_SCROLL_NEVER
+        overScrollMode = View.OVER_SCROLL_ALWAYS // não rola (cabe na tela), mas ainda "estica" ao puxar
         isFillViewport = true
         addView(content)
     }
