@@ -623,18 +623,20 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         }
     }
 
+    /**
+     * Opções ao segurar um livro. "Tentar importar de novo" só aparece num livro cuja importação
+     * falhou (é o único jeito de recuperá-lo); nos outros, as opções são as do dia a dia.
+     */
     override fun bookOptions(book: Book) {
-        val items = arrayOf("Renomear", "Adicionar à estante", "Reimportar (refazer a formatação)", "Excluir o arquivo do aparelho")
+        val options = buildList<Pair<String, () -> Unit>> {
+            add("Renomear" to { showRename(book) })
+            add("Adicionar à estante" to { chooseShelf(book) })
+            if (book.status == BookStatus.FAILED) add("Tentar importar de novo" to { LibraryManager.reimport(this@LibraryActivity, book.id) })
+            add("Excluir" to { confirmDelete(book) })
+        }
         alert(isNightMode())
             .setTitle(book.title)
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> showRename(book)
-                    1 -> chooseShelf(book)
-                    2 -> LibraryManager.reimport(this, book.id)
-                    3 -> confirmDelete(book)
-                }
-            }
+            .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second() }
             .show()
     }
 
