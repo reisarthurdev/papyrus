@@ -11,7 +11,7 @@ import android.database.sqlite.SQLiteOpenHelper
  * O dicionário fica num banco separado (ver dict/DictionaryDb).
  */
 class Database private constructor(context: Context) :
-    SQLiteOpenHelper(context, "library.db", null, 3) {
+    SQLiteOpenHelper(context, "library.db", null, 4) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -34,7 +34,8 @@ class Database private constructor(context: Context) :
                 progress REAL NOT NULL DEFAULT 0,
                 last_opened INTEGER NOT NULL DEFAULT 0,
                 added_at INTEGER NOT NULL,
-                custom_title INTEGER NOT NULL DEFAULT 0)"""
+                custom_title INTEGER NOT NULL DEFAULT 0,
+                custom_author INTEGER NOT NULL DEFAULT 0)"""
         )
         db.execSQL(
             """CREATE TABLE annotations(
@@ -75,6 +76,8 @@ class Database private constructor(context: Context) :
         if (oldVersion < 2) db.execSQL("ALTER TABLE books ADD COLUMN custom_title INTEGER NOT NULL DEFAULT 0")
         // v3: estantes
         if (oldVersion < 3) createShelfTables(db)
+        // v4: autor definido pelo usuário também é mantido numa reimportação
+        if (oldVersion < 4) db.execSQL("ALTER TABLE books ADD COLUMN custom_author INTEGER NOT NULL DEFAULT 0")
     }
 
     // ---------- Livros ----------
@@ -106,10 +109,11 @@ class Database private constructor(context: Context) :
         update(id, ContentValues().apply { put("uri", uri); put("status", status.ordinal) })
     }
 
-    /** Grava o resultado da importação, mantendo o título se o usuário já o renomeou. */
+    /** Grava o resultado da importação, mantendo título e autor que o usuário já tenha editado. */
     fun finishImport(id: Long, title: String, author: String, sections: Int) {
         writableDatabase.execSQL(
-            "UPDATE books SET title = CASE WHEN custom_title = 1 THEN title ELSE ? END, author = ?, sections = ?, status = ? WHERE id = ?",
+            "UPDATE books SET title = CASE WHEN custom_title = 1 THEN title ELSE ? END, " +
+                "author = CASE WHEN custom_author = 1 THEN author ELSE ? END, sections = ?, status = ? WHERE id = ?",
             arrayOf<Any>(title, author, sections, BookStatus.READY.ordinal, id),
         )
     }
@@ -127,6 +131,10 @@ class Database private constructor(context: Context) :
             put("custom_title", 1)
         })
     }
+
+    /** Autor escolhido pelo usuário (não é sobrescrito ao reimportar). */
+    fun setAuthor(id: Long, author: String) =
+        update(id, ContentValues().apply { put("author", author); put("custom_author", 1) })
 
     fun setStatus(id: Long, status: BookStatus) =
         update(id, ContentValues().apply { put("status", status.ordinal) })

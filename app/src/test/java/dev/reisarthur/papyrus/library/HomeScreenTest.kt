@@ -40,6 +40,10 @@ class HomeScreenTest {
             db.finishImport(id, t, if (i == 2) "Machado de Assis" else "", 10)
             id
         }
+        // autor editado pelo usuário sobrevive a uma reimportação
+        db.setAuthor(ids[3], "Aluísio Azevedo")
+        db.finishImport(ids[3], "O Cortiço", "", 10)
+        assertTrue(db.books().first { it.id == ids[3] }.author == "Aluísio Azevedo")
         db.saveProgress(ids[0], Locator(1, 0), 0.31f)
         db.saveProgress(ids[2], Locator(0, 0), 0.07f)
         val shelf = db.createShelf("Filosofia")

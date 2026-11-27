@@ -174,7 +174,9 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         }
         bar.addView(searchButton, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = -dp(12) })
         searchBox = buildSearchBox()
-        bar.addView(searchBox, FrameLayout.LayoutParams(-1, dp(52), Gravity.CENTER_VERTICAL).apply { marginStart = -dp(8); marginEnd = -dp(8) })
+        // 48dp = altura útil da barra: abrir a busca não muda a altura dela (antes, 52dp faziam a
+        // tela inteira descer 4dp por um instante, o "flicker")
+        bar.addView(searchBox, FrameLayout.LayoutParams(-1, dp(48), Gravity.CENTER_VERTICAL).apply { marginStart = -dp(8); marginEnd = -dp(8) })
         root.addView(bar, LinearLayout.LayoutParams(-1, -2))
 
         statusBar = horizontal().apply {
@@ -309,10 +311,15 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     private fun selectTab(index: Int, animate: Boolean = true) {
         val changed = index != current
         val direction = index.compareTo(current)
+        val old = current
         if (changed) closeSearch()
         current = index
-        // invisível (não "sumida"): a barra não muda de altura entre as abas
-        searchButton.visibility = if (index == 0 && !searching) View.VISIBLE else View.INVISIBLE
+        if (changed && (old == 0 || index == 0)) {
+            slideSearchIcon(entering = index == 0, direction)
+        } else {
+            // invisível (não "sumida"): a barra não muda de altura entre as abas
+            searchButton.visibility = if (index == 0 && !searching) View.VISIBLE else View.INVISIBLE
+        }
         if (changed) slideTitle(TAB_TITLES[index], direction) else title.text = TAB_TITLES[index]
         pager.select(index, animate)
         navItems.forEachIndexed { i, item ->
@@ -340,9 +347,9 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
     /** Campo arredondado: lupa, texto e um X que fecha a busca. */
     private fun buildSearchBox() = horizontal().apply {
-        visibility = View.GONE
+        visibility = View.INVISIBLE // sempre ocupa o lugar (nada se mexe ao abrir)
         gravity = Gravity.CENTER_VERTICAL
-        background = roundRect(colors.surfaceContainerHighest, dpf(26))
+        background = roundRect(colors.surfaceContainerHighest, dpf(24))
         setPadding(dp(16), 0, dp(4), 0)
         addView(ImageView(context).apply {
             setImageResource(R.drawable.ic_search)
@@ -403,7 +410,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         // o inverso da abertura: o campo encolhe de volta para a lupa e some
         searchBox.animate().alpha(0f).scaleX(0.85f).setDuration(180)
             .setInterpolator(android.view.animation.AccelerateInterpolator())
-            .withEndAction { searchBox.visibility = View.GONE }.start()
+            .withEndAction { searchBox.visibility = View.INVISIBLE }.start()
         title.animate().alpha(1f).setStartDelay(60).setDuration(180).withEndAction { title.animate().startDelay = 0 }.start()
         if (current == 0) {
             searchButton.visibility = View.VISIBLE
@@ -434,6 +441,21 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         incoming.animate().translationX(0f).setDuration(TITLE_MS).setInterpolator(EMPHASIZED).start()
         title = incoming
         spareTitle = outgoing
+    }
+
+    /** A lupa (só da Biblioteca) entra e sai junto com o título, no mesmo deslize. */
+    private fun slideSearchIcon(entering: Boolean, direction: Int) {
+        val distance = titleBar.width.toFloat().takeIf { it > 0 } ?: resources.displayMetrics.widthPixels.toFloat()
+        searchButton.animate().cancel()
+        searchButton.alpha = 1f
+        if (entering) {
+            searchButton.visibility = View.VISIBLE
+            searchButton.translationX = distance * direction
+            searchButton.animate().translationX(0f).setStartDelay(0).setDuration(TITLE_MS).setInterpolator(EMPHASIZED).withEndAction(null).start()
+        } else {
+            searchButton.animate().translationX(-distance * direction).setStartDelay(0).setDuration(TITLE_MS).setInterpolator(EMPHASIZED)
+                .withEndAction { searchButton.visibility = View.INVISIBLE; searchButton.translationX = 0f }.start()
+        }
     }
 
     /** Tema que os botões mostravam antes da troca (a aba nova anima dele para o atual). */
@@ -627,22 +649,44 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
     // ---------------- Renomear ----------------
 
+    /** "Renomear": título e autor no mesmo diálogo. Mudar o título renomeia também o arquivo. */
     private fun showRename(book: Book) {
-        prompt("Renomear livro", "O arquivo na pasta também é renomeado.", book.title) { title ->
-            if (title != book.title) rename(book, title)
+        val titleField = inputField(book.title)
+        val authorField = inputField(book.author)
+        val box = vertical().apply {
+            setPadding(dp(24), 0, dp(24), 0)
+            addView(text("Título", 13f, colors.onSurfaceVariant).apply { setPadding(dp(4), 0, 0, dp(6)) })
+            addView(titleField, LinearLayout.LayoutParams(-1, -2))
+            addView(text("Autor", 13f, colors.onSurfaceVariant).apply { setPadding(dp(4), dp(16), 0, dp(6)) })
+            addView(authorField, LinearLayout.LayoutParams(-1, -2))
         }
+        alert(isNightMode())
+            .setTitle("Renomear livro")
+            .setMessage("O arquivo na pasta também é renomeado.")
+            .setView(box)
+            .setPositiveButton("Salvar") { _, _ ->
+                val title = titleField.text.toString().trim()
+                val author = authorField.text.toString().trim()
+                if (author != book.author) Bg.load({ db.setAuthor(book.id, author) }) { reload() }
+                if (title.isNotEmpty() && title != book.title) rename(book, title)
+            }
+            .setNegativeButton("Cancelar", null)
+            .showKeyboardFor(titleField)
+            .show()
+    }
+
+    /** Campo de texto de uma linha no estilo dos diálogos do app. */
+    private fun inputField(initial: String) = android.widget.EditText(this).apply {
+        setText(initial)
+        setSingleLine()
+        setTextColor(colors.onSurface)
+        background = roundRect(colors.surfaceContainerHighest, dpf(12))
+        setPadding(dp(16), dp(14), dp(16), dp(14))
     }
 
     /** Diálogo com um campo de texto (teclado já aberto); [onSave] recebe o texto sem espaços nas pontas. */
     private fun prompt(title: String, message: String?, initial: String, onSave: (String) -> Unit) {
-        val input = android.widget.EditText(this).apply {
-            setText(initial)
-            setSelectAllOnFocus(true)
-            setSingleLine()
-            setTextColor(colors.onSurface)
-            background = roundRect(colors.surfaceContainerHighest, dpf(12))
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-        }
+        val input = inputField(initial).apply { setSelectAllOnFocus(true) }
         val box = vertical().apply { setPadding(dp(24), 0, dp(24), 0); addView(input, LinearLayout.LayoutParams(-1, -2)) }
         alert(isNightMode())
             .setTitle(title)
