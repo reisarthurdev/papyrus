@@ -24,6 +24,11 @@ object Prefs {
         get() = AppTheme.entries.getOrElse(sp.getInt("appTheme", 0)) { AppTheme.SYSTEM }
         set(v) = sp.edit().putInt("appTheme", v.ordinal).apply()
 
+    /** Cores do papel de parede (Material You, Android 12+); desligado = paleta fixa do app. */
+    var dynamicColors: Boolean
+        get() = sp.getBoolean("dynamicColors", true)
+        set(v) = sp.edit().putBoolean("dynamicColors", v).apply()
+
     /** Ordem da lista "Todos os livros". */
     enum class LibrarySort(val label: String) {
         RECENT("Lidos por último"), ADDED("Adicionados por último"), TITLE("Título (A–Z)"),

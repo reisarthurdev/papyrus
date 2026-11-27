@@ -101,6 +101,12 @@ class HomeScreenTest {
         Thread.sleep(300)
         shadowOf(android.os.Looper.getMainLooper()).idle()
         capture(activity.window.decorView, "biblioteca-claro")
+        // cores dinâmicas desligadas: paleta fixa do app (e a tela é remontada sem quebrar)
+        findSwitch(activity.window.decorView)!!.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(!Prefs.dynamicColors)
+        capture(activity.window.decorView, "configuracoes-fixas")
+        Prefs.dynamicColors = true
         activity.changeAppTheme(Prefs.AppTheme.SYSTEM)
         shadowOf(android.os.Looper.getMainLooper()).idle()
 
@@ -151,6 +157,9 @@ class HomeScreenTest {
         v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0))
         v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 50, android.view.MotionEvent.ACTION_UP, x, y, 0))
     }
+
+    private fun findSwitch(v: View): dev.reisarthur.papyrus.ui.M3Switch? =
+        v as? dev.reisarthur.papyrus.ui.M3Switch ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { findSwitch(g.getChildAt(it)) } }
 
     private fun findEdit(v: View): android.widget.EditText? =
         v as? android.widget.EditText ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { findEdit(g.getChildAt(it)) } }

@@ -341,8 +341,9 @@ fun Activity.showM3Menu(anchor: View, dark: Boolean, entries: List<MenuEntry>) {
     anchor.getLocationInWindow(loc)
     val screenH = resources.displayMetrics.heightPixels
     val opensUp = loc[1] > screenH / 2
-    // cresce a partir do botão: para cima ou para baixo, conforme a posição
-    popup.animationStyle = if (opensUp) dev.reisarthur.papyrus.R.style.MenuUp else dev.reisarthur.papyrus.R.style.MenuDown
+    // a janela em si só some num fade ao fechar; a abertura é animada no conteúdo (abaixo)
+    popup.animationStyle = R.style.MenuFade
+    revealMenu(list, opensUp, dpf(12))
     if (opensUp) {
         // botão na metade de baixo (barra inferior do leitor): o menu abre para cima
         val x = (loc[0] + anchor.width - width).coerceAtLeast(dp(8))
@@ -354,8 +355,71 @@ fun Activity.showM3Menu(anchor: View, dark: Boolean, entries: List<MenuEntry>) {
 }
 
 /**
- * Botões segmentados do M3: o escolhido fica em secondaryContainer com um ✓. Ao trocar, a cor do
- * fundo e do texto passa suavemente de um botão para o outro e o ✓ aparece com um fade.
+ * Abertura do menu como no Material 3: o cartão "desenrola" a partir do botão (cresce na altura
+ * sem esticar o conteúdo, com a sombra acompanhando) e os itens aparecem em cascata.
+ */
+private fun revealMenu(list: LinearLayout, fromBottom: Boolean, radius: Float) {
+    var reveal = 0f
+    list.outlineProvider = object : android.view.ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: android.graphics.Outline) {
+            val h = (view.height * reveal).toInt().coerceAtLeast(1)
+            if (fromBottom) outline.setRoundRect(0, view.height - h, view.width, view.height, radius)
+            else outline.setRoundRect(0, 0, view.width, h, radius)
+        }
+    }
+    list.clipToOutline = true
+    android.animation.ValueAnimator.ofFloat(0.25f, 1f).apply {
+        duration = 260
+        interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+        addUpdateListener { reveal = it.animatedValue as Float; list.invalidateOutline() }
+        start()
+    }
+    val shift = list.context.resources.displayMetrics.density * 6 * (if (fromBottom) 1 else -1)
+    for (k in 0 until list.childCount) {
+        // os itens mais perto do botão aparecem primeiro
+        val order = if (fromBottom) list.childCount - 1 - k else k
+        list.getChildAt(k).apply {
+            alpha = 0f
+            translationY = shift
+            animate().alpha(1f).translationY(0f).setStartDelay(30L + order * 22L).setDuration(180)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }
+    }
+}
+
+/** Controle de um [segmented]: muda a seleção por código (com ou sem animação). */
+class SegmentedState(val select: (index: Int, animate: Boolean) -> Unit)
+
+/** Seleciona o botão [index] de um [segmented]. */
+fun LinearLayout.selectSegment(index: Int, animate: Boolean = true) = (tag as? SegmentedState)?.select?.invoke(index, animate)
+
+/**
+ * ✓ que "nasce" do centro: a largura ocupada no botão e o tamanho do desenho crescem juntos
+ * (de 0 a 1 em [t]), então o texto desliza para o lado em vez de pular.
+ */
+private class GrowingCheck(private val icon: android.graphics.drawable.Drawable, private val size: Int) : android.graphics.drawable.Drawable() {
+    var t = 0f
+        set(v) { field = v; setBounds(0, 0, (size * v).toInt(), size); invalidateSelf() }
+
+    override fun draw(canvas: android.graphics.Canvas) {
+        if (t <= 0f) return
+        val cx = bounds.exactCenterX(); val cy = bounds.exactCenterY()
+        canvas.save()
+        canvas.scale(t, t, cx, cy)
+        icon.setBounds((cx - size / 2f).toInt(), (cy - size / 2f).toInt(), (cx + size / 2f).toInt(), (cy + size / 2f).toInt())
+        icon.alpha = (255 * t).toInt()
+        icon.draw(canvas)
+        canvas.restore()
+    }
+    override fun setAlpha(alpha: Int) = Unit
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) = Unit
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+}
+
+/**
+ * Botões segmentados do M3: o escolhido fica em secondaryContainer com um ✓. Ao trocar, o fundo e
+ * o texto mudam de cor suavemente e o ✓ cresce no novo enquanto encolhe no antigo.
  */
 fun Activity.segmented(
     dark: Boolean,
@@ -368,45 +432,38 @@ fun Activity.segmented(
     val row = horizontal()
     val views = ArrayList<TextView>()
     val fills = ArrayList<android.graphics.drawable.GradientDrawable>()
+    val checks = ArrayList<GrowingCheck>()
     val argb = android.animation.ArgbEvaluator()
     var current = selected
+    var running: android.animation.ValueAnimator? = null
 
-    fun check() = getDrawable(R.drawable.ic_check)!!.mutate().apply {
-        setTint(colors.onSecondaryContainer)
-        setBounds(0, 0, dp(18), dp(18))
-    }
-
-    /** Liga/desliga o botão [i]; [t] vai de 0 (desligado) a 1 (ligado). */
+    /** Botão [i] entre desligado (0) e ligado (1). */
     fun state(i: Int, t: Float) {
         fills[i].setColor(argb.evaluate(t, Color.TRANSPARENT, colors.secondaryContainer) as Int)
         views[i].setTextColor(argb.evaluate(t, colors.onSurface, colors.onSecondaryContainer) as Int)
-        views[i].compoundDrawables[0]?.alpha = (t * 255).toInt()
+        checks[i].t = t
+        views[i].compoundDrawablePadding = (dp(8) * t).toInt()
+        views[i].setCompoundDrawablesRelative(checks[i], null, null, null)
     }
 
     fun select(sel: Int, animate: Boolean) {
+        running?.end()
         val old = current
         current = sel
-        views[sel].setCompoundDrawablesRelative(check(), null, null, null)
         if (!animate || old == sel) {
-            views.indices.forEach { if (it != sel) views[it].setCompoundDrawablesRelative(null, null, null, null); state(it, if (it == sel) 1f else 0f) }
+            views.indices.forEach { state(it, if (it == sel) 1f else 0f) }
             return
         }
-        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 220
-            interpolator = android.view.animation.DecelerateInterpolator()
+        running = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 250
+            interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f) // "emphasized" do M3
             addUpdateListener { a ->
                 val t = a.animatedValue as Float
                 state(sel, t)
                 state(old, 1f - t)
             }
-            doOnEnd { if (current != old) views[old].setCompoundDrawablesRelative(null, null, null, null) }
             start()
         }
-        // o botão tocado "afunda" e volta, como um aperto
-        views[sel].animate().cancel()
-        views[sel].scaleX = 0.94f; views[sel].scaleY = 0.94f
-        views[sel].animate().scaleX(1f).scaleY(1f).setDuration(260)
-            .setInterpolator(android.view.animation.OvershootInterpolator(2.5f)).start()
     }
 
     val r = dpf(heightDp / 2f)
@@ -418,11 +475,15 @@ fun Activity.segmented(
             else -> FloatArray(8)
         }
         val fill = roundRect(Color.TRANSPARENT, 0f, colors.outline, dp(1)).apply { cornerRadii = radii }
+        val icon = getDrawable(R.drawable.ic_check)!!.mutate().apply { setTint(colors.onSecondaryContainer) }
         val v = text(label, if (heightDp >= 48) 15f else 13.5f, colors.onSurface).apply {
             gravity = Gravity.CENTER
             maxLines = 1
-            compoundDrawablePadding = dp(8)
             setPadding(dp(8), 0, dp(8), 0)
+            // o toque acende só o botão (sem passar do contorno arredondado)
+            foreground = android.graphics.drawable.RippleDrawable(
+                ColorStateList.valueOf(colors.stateLayer(colors.onSurface)), null,
+                roundRect(Color.WHITE, 0f).apply { cornerRadii = radii })
             background = fill
             setOnClickListener {
                 if (i == current) return@setOnClickListener
@@ -432,16 +493,13 @@ fun Activity.segmented(
         }
         views += v
         fills += fill
+        checks += GrowingCheck(icon, dp(18))
         row.addView(v, LinearLayout.LayoutParams(0, dp(heightDp), 1f).apply { if (i > 0) marginStart = -dp(1) })
     }
     select(selected, animate = false)
+    row.tag = SegmentedState(::select)
     return row
 }
-
-private inline fun android.animation.Animator.doOnEnd(crossinline action: () -> Unit) =
-    addListener(object : android.animation.AnimatorListenerAdapter() {
-        override fun onAnimationEnd(animation: android.animation.Animator) = action()
-    })
 
 /** Pinta SeekBar e Switch com as cores primárias do tema. */
 fun SeekBar.tintM3(colors: AppColors) {
@@ -454,4 +512,64 @@ fun Switch.tintM3(colors: AppColors) {
     val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
     thumbTintList = ColorStateList(states, intArrayOf(colors.onPrimary, colors.outline))
     trackTintList = ColorStateList(states, intArrayOf(colors.primary, colors.surfaceContainerHighest))
+}
+
+/**
+ * Interruptor do Material 3 (o Switch do Android é o antigo, fininho): trilho de 52×32dp e uma
+ * bolinha que cresce e desliza ao ligar, com as cores passando suavemente.
+ */
+class M3Switch(context: android.content.Context, private val colors: AppColors) : View(context) {
+    var isChecked = false
+        private set
+    var onChange: ((Boolean) -> Unit)? = null
+    private var t = 0f // 0 = desligado, 1 = ligado (anima entre os dois)
+    private var anim: android.animation.ValueAnimator? = null
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val argb = android.animation.ArgbEvaluator()
+    private val d = context.resources.displayMetrics.density
+
+    init {
+        isClickable = true
+        setOnClickListener { setChecked(!isChecked, animate = true, notify = true) }
+    }
+
+    fun setChecked(on: Boolean, animate: Boolean = false, notify: Boolean = false) {
+        if (on == isChecked && !animate) { t = if (on) 1f else 0f; invalidate(); return }
+        isChecked = on
+        anim?.cancel()
+        if (!animate) { t = if (on) 1f else 0f; invalidate() } else {
+            anim = android.animation.ValueAnimator.ofFloat(t, if (on) 1f else 0f).apply {
+                duration = 220
+                interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+                addUpdateListener { t = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+        if (notify) onChange?.invoke(on)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+        setMeasuredDimension((52 * d).toInt(), (32 * d).toInt())
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val w = width.toFloat(); val h = height.toFloat(); val r = h / 2
+        // trilho: contorno quando desligado, preenchido com a cor principal quando ligado
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.color = argb.evaluate(t, colors.surfaceContainerHighest, colors.primary) as Int
+        canvas.drawRoundRect(0f, 0f, w, h, r, r, paint)
+        if (t < 1f) {
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeWidth = 2 * d
+            paint.color = colors.outline
+            paint.alpha = (255 * (1 - t)).toInt()
+            canvas.drawRoundRect(d, d, w - d, h - d, r - d, r - d, paint)
+            paint.alpha = 255
+        }
+        // bolinha: 16dp desligada, 24dp ligada, do lado esquerdo para o direito
+        paint.style = android.graphics.Paint.Style.FILL
+        val radius = (8 + 4 * t) * d
+        val cx = r + (w - 2 * r) * t
+        paint.color = argb.evaluate(t, colors.outline, colors.onPrimary) as Int
+        canvas.drawCircle(cx, h / 2, radius, paint)
+    }
 }

@@ -68,7 +68,7 @@ class AppColors(val dark: Boolean) {
 
     init {
         val res = dev.reisarthur.papyrus.App.instance.resources
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
+        if (supportsDynamic && dev.reisarthur.papyrus.data.Prefs.dynamicColors) {
             fun c(id: Int) = res.getColor(id, null)
             val a1 = { tone: Int -> c(systemColor("accent1", tone)) }
             val a2 = { tone: Int -> c(systemColor("accent2", tone)) }
@@ -114,10 +114,16 @@ class AppColors(val dark: Boolean) {
     /** Cor do "véu" de toque/seleção a partir de uma cor base (state layer do M3). */
     fun stateLayer(base: Int, alpha: Int = 0x1F) = (alpha shl 24) or (base and 0x00FFFFFF)
 
-    private companion object {
+    /** Mesmo tema e mesmas cores (para saber se a tela precisa ser repintada). */
+    fun sameAs(o: AppColors) = dark == o.dark && primary == o.primary && surface == o.surface
+
+    companion object {
+        /** Cores dinâmicas existem a partir do Android 12. */
+        val supportsDynamic get() = android.os.Build.VERSION.SDK_INT >= 31
+
         /** IDs das cores dinâmicas do sistema (android.R.color.system_*), só os tons usados. */
         @android.annotation.SuppressLint("InlinedApi")
-        fun systemColor(palette: String, tone: Int): Int = when ("$palette$tone") {
+        private fun systemColor(palette: String, tone: Int): Int = when ("$palette$tone") {
             "accent10" -> android.R.color.system_accent1_0
             "accent1100" -> android.R.color.system_accent1_100
             "accent1200" -> android.R.color.system_accent1_200
@@ -140,7 +146,7 @@ class AppColors(val dark: Boolean) {
             else -> error("tom não mapeado: $palette $tone")
         }
 
-        fun blend(a: Int, b: Int, t: Float): Int {
+        private fun blend(a: Int, b: Int, t: Float): Int {
             fun ch(shift: Int) = (((a shr shift) and 0xFF) * (1 - t) + ((b shr shift) and 0xFF) * t).toInt()
             return Color.rgb(ch(16), ch(8), ch(0))
         }

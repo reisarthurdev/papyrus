@@ -39,6 +39,8 @@ import dev.reisarthur.papyrus.ui.vertical
 import dev.reisarthur.papyrus.ui.weight
 import dev.reisarthur.papyrus.ui.noScrollbars
 import dev.reisarthur.papyrus.ui.segmented
+import dev.reisarthur.papyrus.ui.selectSegment
+import dev.reisarthur.papyrus.ui.M3Switch
 import kotlin.math.abs
 
 /** Tudo que as abas mostram, carregado de uma vez do banco. */
@@ -65,6 +67,9 @@ interface HomeHost {
     /** Caminho da pasta escolhida (para mostrar nas Configurações); null = nenhuma. */
     val folderPath: String?
     fun changeAppTheme(theme: Prefs.AppTheme)
+    fun setDynamicColors(on: Boolean)
+    /** Durante a troca de tema: o tema que os botões mostravam antes (para animar até o novo). */
+    val themeShownBefore: Prefs.AppTheme?
     fun exportData()
 }
 
@@ -621,10 +626,14 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
 
         addView(card("Aparência").apply {
             val themes = listOf(Prefs.AppTheme.SYSTEM, Prefs.AppTheme.LIGHT, Prefs.AppTheme.DARK)
-            addView(activity.segmented(colors.dark, listOf("Sistema", "Claro", "Escuro"), themes.indexOf(Prefs.appTheme), heightDp = 52) {
-                // deixa a animação do botão terminar antes de a tela inteira trocar de cor
-                view.postDelayed({ host.changeAppTheme(themes[it]) }, 220)
-            })
+            // a tela é remontada na troca de tema: os botões nascem no tema antigo e animam até o novo
+            val shown = host.themeShownBefore ?: Prefs.appTheme
+            val buttons = activity.segmented(colors.dark, listOf("Sistema", "Claro", "Escuro"), themes.indexOf(shown), heightDp = 52) {
+                host.changeAppTheme(themes[it])
+            }
+            addView(buttons)
+            if (shown != Prefs.appTheme) buttons.post { buttons.selectSegment(themes.indexOf(Prefs.appTheme)) }
+            if (AppColors.supportsDynamic) addView(dynamicColorsRow(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(12) })
         })
 
         addView(card("Biblioteca").apply {
@@ -635,10 +644,7 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
         })
 
         addView(card("Dados").apply {
-            addView(activity.text("Notas, destaques, marcadores, estantes, progresso e preferências em um arquivo .json.",
-                14f, colors.onSurfaceVariant))
-            addView(tonalButton("Exportar dados") { host.exportData() },
-                LinearLayout.LayoutParams(-2, -2).apply { topMargin = activity.dp(16) })
+            addView(tonalButton("Exportar dados") { host.exportData() }, LinearLayout.LayoutParams(-2, -2))
         })
     }
 
@@ -652,6 +658,19 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
         folderPath.text = host.folderPath ?: "Nenhuma pasta escolhida. Toque para escolher."
         val n = data.books.size
         bookCount.text = when (n) { 0 -> "Nenhum livro nessa pasta"; 1 -> "1 livro nessa pasta"; else -> "$n livros nessa pasta" }
+    }
+
+    /** "Cores dinâmicas (Material You)" com um interruptor; tocar na linha toda também alterna. */
+    private fun dynamicColorsRow() = activity.horizontal().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = activity.dp(56)
+        val toggle = M3Switch(activity, colors).apply {
+            setChecked(Prefs.dynamicColors)
+            onChange = { on -> host.setDynamicColors(on) }
+        }
+        addView(activity.text("Cores dinâmicas (Material You)", 16f, colors.onSurface), weight())
+        addView(toggle)
+        setOnClickListener { toggle.performClick() }
     }
 
     /** Bloco arredondado com o título da seção no topo, como nas configurações do Material 3. */

@@ -21,13 +21,10 @@
         <item name="android:windowEnterAnimation">@anim/slide_in_right</item>
         <item name="android:windowExitAnimation">@anim/slide_out_right</item>
     </style>
-    <style name="MenuUp">
-        <item name="android:windowEnterAnimation">@anim/menu_enter_up</item>
-        <item name="android:windowExitAnimation">@anim/popup_exit</item>
-    </style>
-    <style name="MenuDown">
-        <item name="android:windowEnterAnimation">@anim/menu_enter_down</item>
-        <item name="android:windowExitAnimation">@anim/popup_exit</item>
+    <!-- Menus do app: a abertura é animada no código; a janela só faz fade ao fechar. -->
+    <style name="MenuFade">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/menu_exit</item>
     </style>
     <style name="PopupGrow">
         <item name="android:windowEnterAnimation">@anim/popup_enter</item>

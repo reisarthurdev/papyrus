@@ -67,6 +67,9 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     private lateinit var status: TextView
     private lateinit var statusBar: LinearLayout
     private lateinit var title: TextView
+    /** Segundo título, usado só durante o deslize entre abas. */
+    private lateinit var spareTitle: TextView
+    private lateinit var titleBar: FrameLayout
     private lateinit var empty: LinearLayout
     /** Rolagem em volta da tela vazia: só existe para dar a "esticadinha" ao puxar, como na lista. */
     private lateinit var emptyScroll: ScrollView
@@ -76,7 +79,8 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     private lateinit var searchButton: ImageView
     private lateinit var searchBox: LinearLayout
     private lateinit var searchInput: android.widget.EditText
-    private val searching get() = searchBox.visibility == View.VISIBLE
+    /** Busca aberta (ou abrindo): o campo está visível e não está no meio do fechamento. */
+    private var searching = false
     private lateinit var tabs: List<HomeTab>
     private var current = 0
 
@@ -152,8 +156,14 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             setPadding(dp(20), dp(8), dp(20), dp(8))
             clipToPadding = false // o campo de busca ocupa um pouco do recuo das laterais
         }
+        // dois títulos: na troca de aba um sai e o outro entra, deslizando juntos
         title = text(TAB_TITLES[current], 30f, colors.onSurface)
-        bar.addView(title, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.START))
+        spareTitle = text("", 30f, colors.onSurface).apply { visibility = View.INVISIBLE }
+        for (t in listOf(title, spareTitle)) {
+            t.maxLines = 1
+            bar.addView(t, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.START))
+        }
+        titleBar = bar
         searchButton = ImageView(this).apply {
             setImageResource(R.drawable.ic_search)
             setColorFilter(colors.onSurfaceVariant)
@@ -371,26 +381,34 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     /** O campo cresce a partir da lupa enquanto o título some. */
     private fun openSearch() {
         if (searching) return
+        searching = true
+        searchBox.animate().cancel()
         searchBox.visibility = View.VISIBLE
         searchBox.alpha = 0f
         searchBox.pivotX = searchBox.width.toFloat().takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels.toFloat())
         searchBox.scaleX = 0.85f
-        searchBox.animate().alpha(1f).scaleX(1f).setDuration(200)
-            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        searchBox.animate().alpha(1f).scaleX(1f).setDuration(220).setInterpolator(EMPHASIZED).withEndAction(null).start()
         title.animate().alpha(0f).setDuration(120).start()
-        searchButton.visibility = View.INVISIBLE
+        searchButton.animate().alpha(0f).setDuration(120).withEndAction { searchButton.visibility = View.INVISIBLE }.start()
         searchInput.requestFocus()
         keyboard(searchInput, true)
     }
 
     private fun closeSearch() {
         if (!searching) return
+        searching = false
         keyboard(searchInput, false)
         searchInput.setText("") // limpa o filtro
-        searchBox.animate().cancel()
-        searchBox.visibility = View.GONE
-        title.animate().alpha(1f).setDuration(160).start()
-        searchButton.visibility = if (current == 0) View.VISIBLE else View.INVISIBLE
+        searchInput.clearFocus()
+        // o inverso da abertura: o campo encolhe de volta para a lupa e some
+        searchBox.animate().alpha(0f).scaleX(0.85f).setDuration(180)
+            .setInterpolator(android.view.animation.AccelerateInterpolator())
+            .withEndAction { searchBox.visibility = View.GONE }.start()
+        title.animate().alpha(1f).setStartDelay(60).setDuration(180).withEndAction { title.animate().startDelay = 0 }.start()
+        if (current == 0) {
+            searchButton.visibility = View.VISIBLE
+            searchButton.animate().alpha(1f).setStartDelay(60).setDuration(180).withEndAction { searchButton.animate().startDelay = 0 }.start()
+        }
     }
 
     private fun keyboard(v: View, show: Boolean) {
@@ -399,37 +417,56 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     }
 
     /**
-     * Troca o título com um deslize suave para o mesmo lado das páginas: indo para a aba da
-     * direita, o título velho sai pela esquerda e o novo entra pela direita (e vice-versa).
+     * Troca o título deslizando para o mesmo lado das páginas, sem fade: indo para a aba da
+     * direita, o título atual sai pela esquerda enquanto o novo entra pela direita (e vice-versa).
      */
     private fun slideTitle(text: String, direction: Int) {
-        val shift = dpf(28) * direction
-        title.animate().cancel()
-        title.animate().translationX(-shift).alpha(0f).setDuration(110)
-            .setInterpolator(android.view.animation.AccelerateInterpolator())
-            .withEndAction {
-                title.text = text
-                title.translationX = shift
-                title.animate().translationX(0f).alpha(1f).setDuration(220)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
-            }.start()
+        val distance = titleBar.width.toFloat().takeIf { it > 0 } ?: resources.displayMetrics.widthPixels.toFloat()
+        val outgoing = title
+        val incoming = spareTitle
+        outgoing.animate().cancel(); incoming.animate().cancel()
+        incoming.text = text
+        incoming.alpha = 1f // (trocar de aba fecha a busca, então o título volta a aparecer)
+        incoming.translationX = distance * direction
+        incoming.visibility = View.VISIBLE
+        outgoing.animate().translationX(-distance * direction).setDuration(320).setInterpolator(EMPHASIZED)
+            .withEndAction { outgoing.visibility = View.INVISIBLE; outgoing.translationX = 0f }.start()
+        incoming.animate().translationX(0f).setDuration(320).setInterpolator(EMPHASIZED).start()
+        title = incoming
+        spareTitle = outgoing
     }
 
-    // ---------------- Tema do app ----------------
+    /** Tema que os botões mostravam antes da troca (a aba nova anima dele para o atual). */
+    override var themeShownBefore: Prefs.AppTheme? = null
+        private set
 
     override fun changeAppTheme(theme: Prefs.AppTheme) {
+        val before = Prefs.appTheme
         Prefs.appTheme = theme
+        repaint(themeBefore = before)
+    }
+
+    override fun setDynamicColors(on: Boolean) {
+        Prefs.dynamicColors = on
+        repaint(themeBefore = null)
+    }
+
+    /**
+     * Remonta a tela com as cores atuais, na mesma transição (e duração) da troca de tema dentro do
+     * livro: uma "foto" da tela antiga cobre tudo, a tela nova é montada por baixo (tudo muda no
+     * mesmo quadro) e a foto some num fade. Sem atraso: começa no mesmo toque.
+     */
+    private fun repaint(themeBefore: Prefs.AppTheme?) {
         val next = appColors
-        if (next.dark == colors.dark) return // ex.: "Sistema" com o sistema já no mesmo tema
-        // mesma transição (e mesma duração) da troca de tema dentro do livro: uma "foto" da tela
-        // antiga cobre tudo, a tela é remontada com as cores novas por baixo (tudo muda no mesmo
-        // quadro) e a foto some num fade
+        if (next.sameAs(colors)) return // ex.: "Sistema" com o sistema já no mesmo tema
         val decor = window.decorView as FrameLayout
         crossfade(decor, decor) {
             colors = next
+            themeShownBefore = themeBefore
             setContent()
+            themeShownBefore = null
             selectTab(current, animate = false)
-            showStatus(LibraryManager.status)
+            showStatus(LibraryManager.status, immediate = true)
             bindAll()
         }
     }
@@ -509,9 +546,39 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         }
     }
 
-    private fun showStatus(msg: String?) {
-        statusBar.visibility = if (msg == null) View.GONE else View.VISIBLE
-        status.text = msg.orEmpty()
+    // ---------------- Aviso de progresso ----------------
+
+    private var statusShownAt = 0L
+    private val revealStatus = Runnable { setStatusVisible(true) }
+    private val hideStatus = Runnable { setStatusVisible(false) }
+
+    /**
+     * Mostra o aviso de progresso sem "piscar": tarefas rápidas (menos de [STATUS_DELAY_MS]) não
+     * mostram nada; e, depois de aparecer, ele fica pelo menos [STATUS_MIN_MS] na tela. Entrar e
+     * sair são animados (o conteúdo abaixo desliza junto).
+     */
+    private fun showStatus(msg: String?, immediate: Boolean = false) {
+        if (msg != null) status.text = msg
+        statusBar.removeCallbacks(hideStatus)
+        if (msg != null) {
+            if (statusBar.visibility == View.VISIBLE) return
+            if (immediate) { statusBar.removeCallbacks(revealStatus); setStatusVisible(true, animate = false) }
+            else { statusBar.removeCallbacks(revealStatus); statusBar.postDelayed(revealStatus, STATUS_DELAY_MS) }
+        } else {
+            statusBar.removeCallbacks(revealStatus)
+            if (statusBar.visibility != View.VISIBLE) return
+            if (immediate) setStatusVisible(false, animate = false)
+            else statusBar.postDelayed(hideStatus, (STATUS_MIN_MS - (android.os.SystemClock.uptimeMillis() - statusShownAt)).coerceAtLeast(0))
+        }
+    }
+
+    private fun setStatusVisible(show: Boolean, animate: Boolean = true) {
+        if (show) statusShownAt = android.os.SystemClock.uptimeMillis()
+        if (animate) {
+            android.transition.TransitionManager.beginDelayedTransition(statusBar.parent as android.view.ViewGroup,
+                android.transition.AutoTransition().setDuration(220).setInterpolator(EMPHASIZED))
+        }
+        statusBar.visibility = if (show) View.VISIBLE else View.GONE
     }
 
     override fun rescan() {
@@ -737,6 +804,10 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     private companion object {
         const val REQ_FOLDER = 10
         const val REQ_EXPORT = 11
+        const val STATUS_DELAY_MS = 400L
+        const val STATUS_MIN_MS = 1200L
+        /** Curva "emphasized" do Material 3: sai rápido e assenta devagar. */
+        val EMPHASIZED = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
         const val STATE_TAB = "tab"
         val TAB_TITLES = listOf("Biblioteca", "Estantes", "Notas", "Configurações")
     }
