@@ -66,6 +66,9 @@ android {
             excludes += listOf(
                 "META-INF/*.version", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/DEPENDENCIES",
                 "META-INF/*.kotlin_module", "kotlin/**", "DebugProbesKt.bin",
+                // criptografia pós-quântica do BouncyCastle (vem junto com o pdfbox; ~4 MB de
+                // tabelas que nenhum PDF usa)
+                "org/bouncycastle/pqc/**",
             )
         }
     }

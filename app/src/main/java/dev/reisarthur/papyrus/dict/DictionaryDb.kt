@@ -23,10 +23,6 @@ class DictionaryDb private constructor(private val appContext: Context) :
     fun hasSource(key: String): Boolean = readableDatabase
         .rawQuery("SELECT 1 FROM sources WHERE key = ?", arrayOf(key)).use { it.moveToFirst() }
 
-    fun sources(): List<Pair<String, Int>> = if (!appContext.getDatabasePath(DB_NAME).exists()) emptyList() else readableDatabase
-        .rawQuery("SELECT name, entries FROM sources ORDER BY name", null)
-        .use { c -> buildList { while (c.moveToNext()) add(c.getString(0) to c.getInt(1)) } }
-
     /** Sem arquivo = nada importado: responde sem criar o banco vazio. */
     fun isEmpty(): Boolean = !appContext.getDatabasePath(DB_NAME).exists() ||
         readableDatabase.rawQuery("SELECT 1 FROM entries LIMIT 1", null).use { !it.moveToFirst() }

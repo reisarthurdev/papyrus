@@ -42,11 +42,6 @@ class SelectionOverlay(context: Context) : View(context) {
     fun setSelection(rects: List<RectF>) { selection = rects; invalidate() }
     fun setSearchHit(rects: List<RectF>) { searchHit = rects; invalidate() }
 
-    fun clearTransient() {
-        selection = emptyList()
-        searchHit = emptyList()
-        invalidate()
-    }
 
     /** Topo/base da seleção na tela (para posicionar o menu flutuante). */
     fun selectionBounds(): RectF? {

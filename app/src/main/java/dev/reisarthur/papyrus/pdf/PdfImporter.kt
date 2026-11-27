@@ -33,7 +33,7 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
 
     companion object {
         /** Muda quando o formato dos dados do PDF muda; livros sem ela são reimportados uma vez. */
-        const val FORMAT_MARKER = "pdf.v2"
+        const val FORMAT_MARKER = "pdf.v3" // v3: sem espaços falsos dentro de palavras espaçadas
         /**
          * Livros importados sem texto antes da extração ficar mais tolerante a falhas não têm esta
          * marca: são reimportados uma vez para tentar recuperar a seleção, as notas e a busca.
@@ -182,6 +182,13 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
         /** Próxima página a gravar (índice absoluto; páginas sem conteúdo são puladas pelo pdfbox). */
         private var written = firstPage
 
+        /** O pdfbox pediu um espaço; só é gravado se a distância até a próxima letra justificar. */
+        private var pendingSpace = false
+        /** Borda direita da última letra (NaN no começo da linha). */
+        private var prevRight = Float.NaN
+        /** Distância entre as duas últimas letras da palavra atual (o "espaçamento entre letras"). */
+        private var letterGap = 0f
+
         /** Fotos da página atual; null em página girada (raro: as fotos dela simplesmente invertem). */
         private var images: ArrayList<RectF>? = null
         private var cropLeft = 0f
@@ -196,6 +203,7 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
             cropLeft = box.lowerLeftX
             cropTop = box.upperRightY
             images = if (page.rotation % 360 == 0) ArrayList() else null
+            pendingSpace = false; prevRight = Float.NaN; letterGap = 0f
             super.startPage(page)
         }
 
@@ -240,18 +248,40 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
                 val bottom = p.yDirAdj + h * 0.25f
                 val top = p.yDirAdj - h * 1.1f
                 val step = p.widthDirAdj / unicode.length
+                val em = p.fontSizeInPt.takeIf { it > 0f } ?: h
+                if (pendingSpace) {
+                    pendingSpace = false
+                    // Texto com letras espaçadas (comum em caixas de destaque e títulos) fazia o
+                    // pdfbox ver "espaços" no meio das palavras ("cons ti tuem"). Um espaço de verdade
+                    // é bem maior que o espaço normal entre as letras daquela mesma palavra.
+                    val gap = left - prevRight
+                    if (prevRight.isNaN() || gap < 0f || gap > letterGap + em * 0.15f) {
+                        addAfterLast(' ')
+                        letterGap = 0f
+                    }
+                } else if (!prevRight.isNaN()) {
+                    val gap = left - prevRight
+                    if (gap >= 0f && gap < em) letterGap = gap
+                }
                 // ligaduras ("fi") viram vários caracteres dividindo a largura
                 for ((k, c) in unicode.withIndex()) {
                     add(c, left + step * k, top, left + step * (k + 1), bottom)
                 }
+                prevRight = left + p.widthDirAdj
             }
         }
 
-        override fun writeWordSeparator() = addAfterLast(' ')
-        override fun writeLineSeparator() = addAfterLast('\n')
+        override fun writeWordSeparator() { if (sb.isNotEmpty()) pendingSpace = true }
+        override fun writeLineSeparator() {
+            pendingSpace = false // espaço logo antes da quebra de linha não serve para nada
+            prevRight = Float.NaN
+            letterGap = 0f
+            addAfterLast('\n')
+        }
 
         override fun endPage(page: PDPage) {
             super.endPage(page)
+            pendingSpace = false
             fillUntil(currentPageNo - 1)
             sink(sb.toString(), boxes.copyOf(sb.length * 4), images.orEmpty())
             written++

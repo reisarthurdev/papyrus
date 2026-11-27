@@ -8,7 +8,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
@@ -175,11 +174,7 @@ class ReaderActivity : Activity(),
             curl.provider = this
             curl.listener = this
             seek.max = maxOf(0, c.pageCount - 1)
-            // aberto pela aba Notas: vai direto ao trecho da nota; senão, onde parou
-            val start = if (intent.hasExtra(EXTRA_SECTION)) {
-                Locator(intent.getIntExtra(EXTRA_SECTION, 0), intent.getIntExtra(EXTRA_OFFSET, 0))
-            } else book.lastLocator
-            curl.showPage(c.pageOf(start))
+            curl.showPage(c.pageOf(book.lastLocator)) // onde parou
             onPageShown()
             if (book.lastOpened == 0L) showBars(true)
         }
@@ -529,12 +524,12 @@ class ReaderActivity : Activity(),
     /** Texto entre dois pontos (o trecho fica dentro de uma seção na prática; se não, junta as partes). */
     private fun quoteOf(start: Locator, end: Locator): String {
         val c = content ?: return ""
-        return (start.section..end.section).joinToString(" ") { sec ->
+        return TextUtil.cleanQuote((start.section..end.section).joinToString(" ") { sec ->
             val t = c.sectionText(sec)
             val a = if (sec == start.section) start.offset else 0
             val b = if (sec == end.section) end.offset else t.length
             t.substring(a.coerceIn(0, t.length), b.coerceIn(0, t.length))
-        }.trim()
+        })
     }
 
     /**
@@ -788,8 +783,6 @@ class ReaderActivity : Activity(),
             val newBottom = maxOf(cutout?.safeInsetBottom ?: 0, navBottom)
             val bars = if (Build.VERSION.SDK_INT >= 30) insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()) else null
             @Suppress("DEPRECATION")
-            val sysTop = bars?.top ?: insets.stableInsetTop
-            @Suppress("DEPRECATION")
             val sysBottom = bars?.bottom ?: insets.stableInsetBottom
             bottomBar.setPadding(dp(12), dp(10), dp(12), sysBottom + dp(6))
             if (newTop != insetTop || newBottom != insetBottom) {
@@ -927,8 +920,6 @@ class ReaderActivity : Activity(),
     companion object {
         const val EXTRA_BOOK_ID = "book_id"
         /** Opcionais: posição onde abrir (capítulo/página e caractere). */
-        const val EXTRA_SECTION = "section"
-        const val EXTRA_OFFSET = "offset"
 
         /** Mesmos valores do painel "Texto e exibição". */
         private val MARGINS = listOf(14, 24, 40)

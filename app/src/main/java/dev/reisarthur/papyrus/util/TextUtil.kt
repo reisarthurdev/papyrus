@@ -6,6 +6,18 @@ import java.util.Locale
 object TextUtil {
     val PT_BR: Locale = Locale.forLanguageTag("pt-BR")
 
+    private val HYPHEN_BREAK = Regex("(?<=\\p{L})-\\s*\n\\s*(?=\\p{Ll})")
+    /** Hífen de palavra composta no fim da linha ("guarda-\nChuva"): fica o hífen, sai a quebra. */
+    private val HYPHEN_KEEP = Regex("(?<=\\p{L})-\\s*\n\\s*(?=\\p{L})")
+    private val SPACES = Regex("\\s+")
+
+    /**
+     * Trecho marcado pronto para mostrar: junta palavras hifenizadas no fim da linha ("medi-\nda"
+     * vira "medida") e troca quebras de linha e espaços repetidos por um espaço só.
+     */
+    fun cleanQuote(text: String): String =
+        text.replace(HYPHEN_BREAK, "").replace(HYPHEN_KEEP, "-").replace(SPACES, " ").trim()
+
     /**
      * Remove acentos e passa para minúsculas SEM mudar o tamanho da string,
      * assim um índice encontrado no texto "dobrado" vale também no texto original.

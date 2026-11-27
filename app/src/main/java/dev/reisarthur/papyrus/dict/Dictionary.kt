@@ -38,10 +38,6 @@ class Dictionary(context: Context) {
 
     private fun byFold(fold: String): List<DictEntry> =
         bundled?.find(fold).orEmpty() + db.findByFold(fold)
-
-    /** Nomes dos dicionários disponíveis (para o rodapé da tela inicial). */
-    fun sourceNames(): List<String> =
-        listOfNotNull(bundled?.let { BundledDictionary.NAME }) + db.sources().map { it.first }
 }
 
 internal object Lemmatizer {

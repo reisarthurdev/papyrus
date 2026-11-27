@@ -67,9 +67,6 @@ data class Bookmark(
 /** Estante criada pelo usuário. */
 data class Shelf(val id: Long, val name: String)
 
-/** Nota da aba "Notas": a anotação e o título do livro a que pertence. */
-data class NoteItem(val annotation: Annotation, val bookTitle: String)
-
 /** Entrada do sumário. */
 data class TocEntry(val title: String, val level: Int, val at: Locator)
 

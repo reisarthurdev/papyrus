@@ -23,7 +23,6 @@ import dev.reisarthur.papyrus.data.Backup
 import dev.reisarthur.papyrus.data.BookFiles
 import dev.reisarthur.papyrus.data.BookStatus
 import dev.reisarthur.papyrus.data.Database
-import dev.reisarthur.papyrus.data.Locator
 import dev.reisarthur.papyrus.data.Prefs
 import dev.reisarthur.papyrus.data.Shelf
 import dev.reisarthur.papyrus.reader.ReaderActivity
@@ -49,10 +48,9 @@ import dev.reisarthur.papyrus.util.Bg
 import dev.reisarthur.papyrus.ui.noScrollbars
 
 /**
- * Tela inicial, com quatro abas na barra de baixo (Material 3):
+ * Tela inicial, com três abas na barra de baixo (Material 3):
  * - Biblioteca: livros lidos por último em destaque + todos os livros (ordenar/filtrar);
  * - Estantes: prateleiras do usuário, em carrosséis;
- * - Notas: todas as notas escritas, com o livro de origem;
  * - Configurações: pasta, atualizar, tema do app e exportar dados.
  * Os livros vêm da pasta escolhida pelo usuário; nada é baixado da internet.
  */
@@ -63,7 +61,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         private set
     override val covers by lazy { Covers(this) }
     private val db get() = Database.instance
-    private var data = HomeData(emptyList(), emptyList(), emptyMap(), emptyList())
+    private var data = HomeData(emptyList(), emptyList(), emptyMap())
     private lateinit var status: TextView
     private lateinit var statusBar: LinearLayout
     private lateinit var title: TextView
@@ -123,9 +121,9 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         if (listChanged) reload()
     }
 
-    /** Lê livros, estantes e notas de uma vez e atualiza as três abas. */
+    /** Lê livros e estantes de uma vez e atualiza as abas. */
     private fun reload() {
-        Bg.load({ HomeData(db.books(), db.shelves(), db.shelfOfBooks(), db.notes()) }) { r ->
+        Bg.load({ HomeData(db.books(), db.shelves(), db.shelfOfBooks()) }) { r ->
             data = r.getOrNull() ?: return@load
             bindAll()
         }
@@ -146,7 +144,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
     /** Monta a tela toda com as [colors] atuais (de novo a cada troca de tema). */
     private fun buildViews(): View {
-        tabs = listOf(LibraryTab(this, this), ShelvesTab(this, this), NotesTab(this, this), SettingsTab(this, this))
+        tabs = listOf(LibraryTab(this, this), ShelvesTab(this, this), SettingsTab(this, this))
         navItems.clear()
         val root = vertical().apply { setBackgroundColor(colors.surface) }
 
@@ -254,7 +252,6 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         listOf(
             R.drawable.ic_book to "Biblioteca",
             R.drawable.ic_shelves to "Estantes",
-            R.drawable.ic_notes to "Notas",
             R.drawable.ic_settings to "Configurações",
         ).forEachIndexed { i, (iconRes, label) ->
             val pill = View(context).apply { background = roundRect(colors.secondaryContainer, dpf(16)) }
@@ -607,11 +604,10 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         if (Prefs.libraryTreeUri == null) pickFolder() else LibraryManager.scan(this)
     }
 
-    override fun openBook(book: Book, at: Locator?) {
+    override fun openBook(book: Book) {
         when (book.status) {
             BookStatus.READY -> {
                 val intent = Intent(this, ReaderActivity::class.java).putExtra(ReaderActivity.EXTRA_BOOK_ID, book.id)
-                if (at != null) intent.putExtra(ReaderActivity.EXTRA_SECTION, at.section).putExtra(ReaderActivity.EXTRA_OFFSET, at.offset)
                 startActivity(intent)
                 if (Build.VERSION.SDK_INT < 34) {
                     @Suppress("DEPRECATION")
@@ -910,6 +906,6 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         /** Curva "emphasized" do Material 3: sai rápido e assenta devagar. */
         val EMPHASIZED = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
         const val STATE_TAB = "tab"
-        val TAB_TITLES = listOf("Biblioteca", "Estantes", "Notas", "Configurações")
+        val TAB_TITLES = listOf("Biblioteca", "Estantes", "Configurações")
     }
 }

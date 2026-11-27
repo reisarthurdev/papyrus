@@ -58,8 +58,8 @@ class HomeScreenTest {
         shadowOf(android.os.Looper.getMainLooper()).idle()
 
         val root = activity.window.decorView
-        val labels = listOf("Biblioteca", "Estantes", "Notas", "Configurações")
-        val names = listOf("biblioteca", "estantes", "notas", "configuracoes")
+        val labels = listOf("Biblioteca", "Estantes", "Configurações")
+        val names = listOf("biblioteca", "estantes", "configuracoes")
         val texts = ArrayList<String>()
         names.forEachIndexed { i, name ->
             // toca na aba pela barra de baixo
@@ -158,8 +158,8 @@ class HomeScreenTest {
         assertTrue("deslizar não trocou de aba", pager.current == 1)
         assertTrue(texts[0].contains("Continuar lendo") && texts[0].contains("Dom Casmurro") && texts[0].contains("Todos os livros") && texts[0].contains("7.0%"))
         assertTrue(texts[1].contains("Filosofia") && texts[1].contains("Nova estante") && !texts[1].contains("Sem estante"))
-        assertTrue(texts[2].contains("Sócrates perguntava") && texts[2].contains("Uma breve história da filosofia"))
-        assertTrue(texts[3].contains("Aparência") && texts[3].contains("Atualizar biblioteca") && texts[3].contains("Exportar dados") && texts[3].contains("Pasta de livros"))
+        assertTrue(!texts.any { it.contains("Notas") }) // a aba Notas não existe mais
+        assertTrue(texts[2].contains("Aparência") && texts[2].contains("Atualizar biblioteca") && texts[2].contains("Exportar dados") && texts[2].contains("Pasta de livros"))
     }
 
     /** Mede, desenha (salva PNG se PAPYRUS_DEBUG_DIR existir) e devolve os textos visíveis. */

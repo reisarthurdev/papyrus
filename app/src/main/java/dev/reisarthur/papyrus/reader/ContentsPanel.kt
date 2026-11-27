@@ -10,6 +10,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
+import dev.reisarthur.papyrus.util.TextUtil
 import dev.reisarthur.papyrus.R
 import dev.reisarthur.papyrus.data.Annotation
 import dev.reisarthur.papyrus.data.Bookmark
@@ -146,7 +147,7 @@ class ContentsPanel(
         val stripe = View(activity)
         root.addView(stripe, LinearLayout.LayoutParams(activity.dp(4), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginEnd = activity.dp(12) })
         val texts = activity.vertical()
-        val title = activity.text("", 15f, colors.text).apply { maxLines = 3 }
+        val title = activity.text("", 15f, colors.text).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END }
         val sub = activity.text("", 13f, colors.secondary).apply { maxLines = 3 }
         texts.addView(title); texts.addView(sub)
         root.addView(texts, weight())
@@ -179,7 +180,8 @@ class ContentsPanel(
     private fun bindAnnotation(a: Annotation, r: Row) {
         r.stripe.visibility = View.VISIBLE
         r.stripe.background = roundRect(HighlightColor.fromOrdinal(a.color).solid, activity.dpf(2))
-        r.title.text = "“${a.quote}”"
+        r.title.text = "“${TextUtil.cleanQuote(a.quote)}”"
+        r.title.maxLines = 6 // o trecho todo (ou quase): reticências só nos muito longos
         r.sub.visibility = if (a.note.isBlank()) View.GONE else View.VISIBLE
         r.sub.text = a.note
         r.page.text = "${content.pageOf(a.start) + 1}"

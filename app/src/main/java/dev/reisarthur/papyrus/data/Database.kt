@@ -214,12 +214,6 @@ class Database private constructor(context: Context) :
         createdAt = c.long("created_at"),
     )
 
-    /** Anotações com nota escrita, de todos os livros (mais recentes primeiro). */
-    fun notes(): List<NoteItem> = readableDatabase.rawQuery(
-        """SELECT a.*, b.title AS book_title FROM annotations a JOIN books b ON b.id = a.book_id
-           WHERE a.note != '' ORDER BY a.created_at DESC""", null,
-    ).use { c -> c.mapAll { NoteItem(readAnnotation(it), it.str("book_title")) } }
-
     // ---------- Estantes ----------
 
     fun shelves(): List<Shelf> = readableDatabase
@@ -278,6 +272,12 @@ class Database private constructor(context: Context) :
             put("label", label)
             put("created_at", System.currentTimeMillis())
         })
+
+    /** Nova posição de um marcador (o texto do PDF foi refeito e os índices mudaram). */
+    fun moveBookmark(id: Long, at: Locator) {
+        writableDatabase.update("bookmarks", ContentValues().apply { put("section", at.section); put("pos", at.offset) },
+            "id = ?", arrayOf(id.toString()))
+    }
 
     fun deleteBookmark(id: Long) {
         writableDatabase.delete("bookmarks", "id = ?", arrayOf(id.toString()))

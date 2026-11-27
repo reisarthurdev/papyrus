@@ -20,8 +20,6 @@ import android.widget.TextView
 import dev.reisarthur.papyrus.R
 import dev.reisarthur.papyrus.data.Book
 import dev.reisarthur.papyrus.data.BookStatus
-import dev.reisarthur.papyrus.data.Locator
-import dev.reisarthur.papyrus.data.NoteItem
 import dev.reisarthur.papyrus.data.Prefs
 import dev.reisarthur.papyrus.data.Shelf
 import dev.reisarthur.papyrus.ui.AppColors
@@ -48,14 +46,13 @@ class HomeData(
     val shelves: List<Shelf>,
     /** livro -> estante (livros fora do mapa estão sem estante) */
     val shelfOf: Map<Long, Long>,
-    val notes: List<NoteItem>,
 )
 
 /** O que as abas pedem para a tela inicial fazer. */
 interface HomeHost {
     val colors: AppColors
     val covers: Covers
-    fun openBook(book: Book, at: Locator? = null)
+    fun openBook(book: Book)
     fun bookMenu(anchor: View, book: Book)
     fun bookOptions(book: Book)
     fun moveToShelf(bookId: Long, shelfId: Long?)
@@ -500,8 +497,6 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 // Estantes: carrosséis de capas criados pelo usuário
 // =====================================================================================
 
-/** Altura comum dos avisos de "vazio" (estantes e notas ficam alinhados). */
-internal fun Activity.emptyStateTop() = dp(40)
 
 class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
@@ -518,10 +513,10 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         data.shelves.forEach { shelf ->
             content.addView(section(shelf, ready.filter { data.shelfOf[it.id] == shelf.id }))
         }
-        // "Nova estante" logo depois da última estante (ou sozinho, na altura do aviso das Notas)
+        // "Nova estante" logo depois da última estante (ou sozinho, um pouco abaixo do topo)
         content.addView(newShelfButton(), LinearLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = if (data.shelves.isEmpty()) activity.emptyStateTop() else activity.dp(4)
+            topMargin = if (data.shelves.isEmpty()) activity.dp(40) else activity.dp(4)
         })
     }
 
@@ -619,115 +614,6 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         }
     }
 }
-
-// =====================================================================================
-// Notas: todas as notas escritas, com o livro de origem logo abaixo
-// =====================================================================================
-
-class NotesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
-
-    private var notes: List<NoteItem> = emptyList()
-    private var booksById: Map<Long, Book> = emptyMap()
-    private val adapter = NotesAdapter()
-    private val empty = activity.text("Nenhuma nota ainda.", 15f, colors.onSurfaceVariant).apply {
-        gravity = Gravity.CENTER
-        setPadding(activity.dp(32), 0, activity.dp(32), 0)
-    }
-    private val list = ListView(activity).noScrollbars().apply {
-        overScrollMode = View.OVER_SCROLL_ALWAYS
-        divider = null
-        dividerHeight = 0
-        selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
-        setPadding(activity.dp(12), activity.dp(4), activity.dp(12), activity.dp(16))
-        clipToPadding = false
-        adapter = this@NotesTab.adapter
-        setOnItemClickListener { _, _, pos, _ ->
-            val n = notes[pos]
-            booksById[n.annotation.bookId]?.let { host.openBook(it, n.annotation.start) }
-        }
-    }
-
-    /** Sem notas: o aviso fica numa rolagem própria só para ainda dar a "esticadinha" ao puxar. */
-    private val emptyScroll = ScrollView(activity).noScrollbars().apply {
-        overScrollMode = View.OVER_SCROLL_ALWAYS
-        isFillViewport = true
-        addView(FrameLayout(activity).apply {
-            // mesma altura e mesmo centro do botão "Nova estante" na aba Estantes vazia
-            addView(empty, FrameLayout.LayoutParams(-1, activity.dp(46), Gravity.TOP).apply { topMargin = activity.emptyStateTop() })
-        })
-    }
-
-    override val view: View = FrameLayout(activity).apply {
-        addView(list)
-        addView(emptyScroll, FrameLayout.LayoutParams(-1, -1))
-    }
-
-    override fun bind(data: HomeData) {
-        booksById = data.books.associateBy { it.id }
-        // notas de livros que não estão na pasta agora ficam guardadas, mas não aparecem
-        val visible = data.notes.filter { booksById[it.annotation.bookId]?.status == BookStatus.READY }
-        emptyScroll.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
-        if (visible != notes) {
-            notes = visible
-            adapter.notifyDataSetChanged()
-        }
-    }
-
-    private class Holder(val strip: View, val note: TextView, val quote: TextView, val book: TextView)
-
-    private inner class NotesAdapter : BaseAdapter() {
-        override fun getCount() = notes.size
-        override fun getItem(position: Int) = notes[position]
-        override fun getItemId(position: Int) = notes[position].annotation.id
-
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-            val view = convertView ?: createRow()
-            val h = view.tag as Holder
-            val n = notes[position]
-            h.strip.background = roundRect(n.annotation.color, activity.dpf(2))
-            h.note.text = n.annotation.note
-            h.quote.text = "“${n.annotation.quote.trim()}”"
-            h.quote.visibility = if (n.annotation.quote.isBlank()) View.GONE else View.VISIBLE
-            h.book.text = n.bookTitle
-            return view
-        }
-
-        private fun createRow(): View {
-            val row = activity.horizontal().apply {
-                setPadding(activity.dp(16), activity.dp(14), activity.dp(16), activity.dp(14))
-                ripple(colors.stateLayer(colors.onSurface), roundRect(colors.surfaceContainerLow, activity.dpf(16)), roundRect(Color.WHITE, activity.dpf(16)))
-                isClickable = false
-                isFocusable = false
-                isDuplicateParentStateEnabled = true
-            }
-            // faixa com a cor da marcação
-            val strip = View(activity)
-            row.addView(strip, LinearLayout.LayoutParams(activity.dp(4), -1).apply { marginEnd = activity.dp(14) })
-            val texts = activity.vertical()
-            val note = activity.text("", 16f, colors.onSurface).apply { maxLines = 8; ellipsize = TextUtils.TruncateAt.END }
-            val quote = activity.text("", 13f, colors.onSurfaceVariant).apply {
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-                setTypeface(typeface, android.graphics.Typeface.ITALIC)
-                setPadding(0, activity.dp(6), 0, 0)
-            }
-            val book = activity.text("", 13f, colors.primary).apply {
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(0, activity.dp(8), 0, 0)
-            }
-            texts.addView(note)
-            texts.addView(quote)
-            texts.addView(book)
-            row.addView(texts, weight())
-            val wrapper = FrameLayout(activity).apply { setPadding(0, activity.dp(4), 0, activity.dp(4)) }
-            wrapper.addView(row, FrameLayout.LayoutParams(-1, -2))
-            wrapper.tag = Holder(strip, note, quote, book)
-            return wrapper
-        }
-    }
-}
-
 
 // ---------------------------------------------------------------------------------------------
 // Configurações: pasta, atualizar, tema do app e exportar dados

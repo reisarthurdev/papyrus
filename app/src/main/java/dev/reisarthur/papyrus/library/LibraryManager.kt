@@ -12,6 +12,7 @@ import dev.reisarthur.papyrus.dict.DictFile
 import dev.reisarthur.papyrus.dict.DictionaryImporter
 import dev.reisarthur.papyrus.epub.EpubImporter
 import dev.reisarthur.papyrus.epub.TxtImporter
+import dev.reisarthur.papyrus.pdf.PdfAnchors
 import dev.reisarthur.papyrus.pdf.PdfImporter
 import dev.reisarthur.papyrus.util.Bg
 import dev.reisarthur.papyrus.util.TextUtil
@@ -210,6 +211,8 @@ object LibraryManager {
         val db = Database.instance
         db.setStatus(id, BookStatus.IMPORTING) // ninguém abre o livro enquanto os arquivos são refeitos
         val outDir = BookFiles.dir(context.filesDir, id)
+        // marcações de um PDF já importado: o texto novo pode ter outros índices (ver PdfAnchors)
+        val anchors = if (formatOf(name) == BookFormat.PDF) runCatching { PdfAnchors.capture(outDir, id) }.getOrNull() else null
         // a capa antiga fica até a nova ser gerada: a lista nunca mostra a capa provisória num livro já conhecido
         outDir.listFiles()?.filter { it.name != "cover.jpg" }?.forEach { it.deleteRecursively() }
         val tmp = File(context.cacheDir, "import_${id}." + name.substringAfterLast('.', "bin"))
@@ -222,6 +225,7 @@ object LibraryManager {
                 BookFormat.TXT -> TxtImporter(tmp, outDir, name).import(onProgress)
                 else -> EpubImporter(tmp, outDir, name).import(onProgress)
             }
+            anchors?.let { a -> runCatching { a.apply(outDir) }.onFailure { android.util.Log.w("papyrus", "Marcações não remapeadas", it) } }
             db.finishImport(id, result.title, result.author, result.sections)
         } catch (t: Throwable) {
             android.util.Log.e("papyrus", "Falha ao importar $name", t)
