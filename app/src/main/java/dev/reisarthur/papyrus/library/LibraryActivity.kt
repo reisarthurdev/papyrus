@@ -336,6 +336,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         if (changed && (old == SHELVES || index == SHELVES)) slideAlong(addShelfButton, entering = index == SHELVES, direction)
         else addShelfButton.visibility = if (index == SHELVES) View.VISIBLE else View.INVISIBLE
         if (changed) slideTitle(TAB_TITLES[index], direction) else title.text = TAB_TITLES[index]
+        if (changed) tabs[index].view.restartMarquees()
         pager.select(index, animate)
         navItems.forEachIndexed { i, item ->
             val active = i == index

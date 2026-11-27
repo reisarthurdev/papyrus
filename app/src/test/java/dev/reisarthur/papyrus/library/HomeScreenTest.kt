@@ -48,6 +48,8 @@ class HomeScreenTest {
         db.saveProgress(ids[2], Locator(0, 0), 0.07f)
         val shelf = db.createShelf("Filosofia")
         db.setShelf(ids[0], shelf)
+        db.setShelf(ids[2], shelf)
+        db.setShelf(ids[3], shelf)
         db.insertAnnotation(Annotation(0, ids[0], Locator(1, 0), Locator(1, 10), 0xFFF5D76E.toInt(),
             "Sócrates perguntava em vez de responder.", "o método socrático", System.currentTimeMillis()))
 
