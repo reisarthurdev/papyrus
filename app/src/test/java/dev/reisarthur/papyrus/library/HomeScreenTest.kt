@@ -67,6 +67,27 @@ class HomeScreenTest {
         }
         texts.forEach(::println)
 
+        // busca: lupa no topo da Biblioteca filtra por título/autor, sem ligar para acentos
+        findText(root, "Biblioteca").last().let { tap(it.parent as View) }
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val found = ArrayList<View>()
+        root.findViewsWithText(found, "Pesquisar livros", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        found.first().performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val input = findEdit(root)!!
+        input.setText("CORTICO")
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        Thread.sleep(300)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val searched = capture(root, "busca")
+        println(searched)
+        assertTrue(searched.contains("1 resultado") && searched.contains("O Cortiço") && !searched.contains("Dom Casmurro"))
+        @Suppress("DEPRECATION") activity.onBackPressed() // fecha a busca
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(input.text.isEmpty())
+        findText(root, "Configurações").last().let { tap(it.parent as View) }
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
         // tema claro forçado: a tela é remontada com as cores novas
         activity.changeAppTheme(Prefs.AppTheme.LIGHT)
         shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -103,7 +124,7 @@ class HomeScreenTest {
         pager.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP, 300f, 200))
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertTrue("deslizar não trocou de aba", pager.current == 1)
-        assertTrue(texts[0].contains("Continuar lendo") && texts[0].contains("Dom Casmurro") && texts[0].contains("Todos os livros"))
+        assertTrue(texts[0].contains("Continuar lendo") && texts[0].contains("Dom Casmurro") && texts[0].contains("Todos os livros") && texts[0].contains("7.0%"))
         assertTrue(texts[1].contains("Filosofia") && texts[1].contains("Nova estante") && !texts[1].contains("Sem estante"))
         assertTrue(texts[2].contains("Sócrates perguntava") && texts[2].contains("Uma breve história da filosofia"))
         assertTrue(texts[3].contains("Tema do app") && texts[3].contains("Exportar dados") && texts[3].contains("Pasta de livros"))
@@ -130,6 +151,9 @@ class HomeScreenTest {
         v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0))
         v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 50, android.view.MotionEvent.ACTION_UP, x, y, 0))
     }
+
+    private fun findEdit(v: View): android.widget.EditText? =
+        v as? android.widget.EditText ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { findEdit(g.getChildAt(it)) } }
 
     private fun findPager(v: View): SwipePager? =
         v as? SwipePager ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { findPager(g.getChildAt(it)) } }

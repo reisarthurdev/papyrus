@@ -106,6 +106,7 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         // alinha os cartões pelo topo (por padrão a LinearLayout alinha pela linha de base do
         // texto, e um título de duas linhas empurrava a capa para cima)
         isBaselineAligned = false
+        gravity = Gravity.TOP
     }
     /** "Continuar lendo": só aparece com algum livro já começado. */
     private val recentBlock = activity.vertical().apply {
@@ -138,6 +139,9 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
     }
     private val headerHolder = FrameLayout(activity).apply { addView(header) }
     private var allBooks: List<Book> = emptyList()
+    private var recentCount = 0
+    /** Texto da busca (lupa no topo), já sem acentos e em minúsculas; vazio = sem busca. */
+    private var query = ""
     /** Compara títulos/autores como gente: ignora acentos e maiúsculas ("Ética" junto de "etica"). */
     private val collator = java.text.Collator.getInstance(java.util.Locale("pt", "BR")).apply { strength = java.text.Collator.PRIMARY }
 
@@ -163,7 +167,7 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         allBooks = data.books
         val recent = data.books.filter { it.lastOpened > 0 && it.status == BookStatus.READY }
             .sortedByDescending { it.lastOpened }.take(RECENT)
-        recentBlock.visibility = if (recent.isEmpty()) View.GONE else View.VISIBLE
+        recentCount = recent.size
         bindRecent(recent)
         applySort()
     }
@@ -171,7 +175,11 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
     /** Ordem e filtro escolhidos no botão ao lado de "Todos os livros". */
     private fun applySort() {
         val format = Prefs.libraryFormat
-        val filtered = allBooks.filter { format.isEmpty() || it.format.name == format }
+        recentBlock.visibility = if (recentCount == 0 || query.isNotEmpty()) View.GONE else View.VISIBLE
+        val filtered = allBooks.filter {
+            (format.isEmpty() || it.format.name == format) &&
+                (query.isEmpty() || plain("${it.title} ${it.author} ${it.fileName}").contains(query))
+        }
         val sorted = when (Prefs.librarySort) {
             // nunca abertos vão para o fim, em ordem alfabética
             Prefs.LibrarySort.RECENT ->
@@ -184,13 +192,28 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
                     .thenComparator { a, b -> collator.compare(a.title, b.title) })
             Prefs.LibrarySort.PROGRESS -> filtered.sortedByDescending { it.progress }
         }
-        allTitle.text = if (format.isEmpty()) "Todos os livros" else "Livros $format"
+        allTitle.text = when {
+            query.isNotEmpty() -> if (sorted.isEmpty()) "Nenhum resultado" else if (sorted.size == 1) "1 resultado" else "${sorted.size} resultados"
+            format.isEmpty() -> "Todos os livros"
+            else -> "Livros $format"
+        }
         // a importação avisa várias vezes: só redesenha se algo mudou de fato
         if (sorted != books) {
             books = sorted
             adapter.notifyDataSetChanged()
         }
     }
+
+    /** Busca por título, autor ou nome do arquivo, sem ligar para acentos e maiúsculas. */
+    fun search(text: String) {
+        val q = plain(text.trim())
+        if (q == query) return
+        query = q
+        applySort()
+    }
+
+    private fun plain(s: String) =
+        java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(ACCENTS, "").lowercase()
 
     private fun showSortMenu() {
                 val check = { on: Boolean -> if (on) R.drawable.ic_check else null }
@@ -215,32 +238,65 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
             val h = card.tag as RecentHolder
             host.covers.bind(h.cover, book)
             h.title.text = book.title
-            h.percent.text = "${book.percent()} lido"
-            h.progress.value = book.progress
+            h.percent.text = percentLabel(book.progress)
             card.setOnClickListener { host.openBook(book) }
+            h.play.setOnClickListener { host.openBook(book) }
             card.setOnLongClickListener { host.bookOptions(book); true }
         }
     }
 
-    private class RecentHolder(val cover: ImageView, val title: TextView, val percent: TextView, val progress: ProgressTrack)
+    private class RecentHolder(val cover: ImageView, val title: TextView, val percent: TextView, val play: View)
 
+    /** "11.1%": uma casa decimal, para o progresso andar visivelmente mesmo em livros longos. */
+    private fun percentLabel(progress: Float) =
+        String.format(java.util.Locale.US, "%.1f%%", (progress * 100).coerceIn(0f, 100f))
+
+    /**
+     * Cartão de "Continuar lendo": capa grande com o progresso numa pílula azul no canto de cima
+     * e um botão de play no canto de baixo (como no Play Livros). As cores são fixas porque ficam
+     * sobre a capa, não sobre o fundo do app: funcionam no tema claro e no escuro.
+     */
     private fun recentCard(): View = activity.vertical().apply {
         val w = activity.dp(132)
         setPadding(activity.dp(4), activity.dp(4), activity.dp(4), activity.dp(8))
         ripple(colors.stateLayer(colors.onSurface), mask = roundRect(Color.WHITE, activity.dpf(16)))
-        val cover = host.covers.newView(activity.dpf(12), colors.surfaceContainerHighest).apply { elevation = activity.dpf(2) }
-        addView(cover, LinearLayout.LayoutParams(w, w * 3 / 2))
+        val cover = host.covers.newView(activity.dpf(12), colors.surfaceContainerHighest)
+        val percent = activity.text("", 13f, Color.WHITE).apply {
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            background = roundRect(BADGE, activity.dpf(10))
+            setPadding(activity.dp(8), activity.dp(3), activity.dp(8), activity.dp(3))
+        }
+        val play = ImageView(activity).apply {
+            setImageResource(R.drawable.ic_play_arrow)
+            setColorFilter(PLAY_ICON)
+            setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
+            ripple(0x33000000, roundRect(PLAY_BG, activity.dpf(10)))
+            contentDescription = "Continuar lendo"
+        }
+        val frame = FrameLayout(activity).apply {
+            elevation = activity.dpf(2)
+            // cantos arredondados em tudo (capa e sombra), como no print
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) =
+                    outline.setRoundRect(0, 0, view.width, view.height, activity.dpf(12))
+            }
+            clipToOutline = true
+            addView(cover, FrameLayout.LayoutParams(-1, -1))
+            addView(percent, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
+                setMargins(activity.dp(6), activity.dp(6), 0, 0)
+            })
+            addView(play, FrameLayout.LayoutParams(activity.dp(36), activity.dp(36), Gravity.BOTTOM or Gravity.END).apply {
+                setMargins(0, 0, activity.dp(6), activity.dp(6))
+            })
+        }
+        addView(frame, LinearLayout.LayoutParams(w, w * 3 / 2))
         val title = activity.text("", 15f, colors.onSurface).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, activity.dp(10), 0, 0)
         }
         addView(title, LinearLayout.LayoutParams(w, -2))
-        val percent = activity.text("", 13f, colors.onSurfaceVariant).apply { setPadding(0, activity.dp(2), 0, activity.dp(6)) }
-        addView(percent)
-        val progress = ProgressTrack(activity, colors.secondaryContainer, colors.primary)
-        addView(progress, LinearLayout.LayoutParams(w, activity.dp(4)))
-        tag = RecentHolder(cover, title, percent, progress)
+        tag = RecentHolder(cover, title, percent, play)
         layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = activity.dp(8) }
     }
 
@@ -326,6 +382,10 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
     private companion object {
         const val RECENT = 10
+        val ACCENTS = Regex("\\p{Mn}+")
+        const val BADGE = 0xE6355CA8.toInt()     // azul da pílula de progresso
+        const val PLAY_BG = 0xEBE6ECF6.toInt()   // fundo claro do play
+        const val PLAY_ICON = 0xFF1E3566.toInt() // triângulo azul-escuro
     }
 }
 

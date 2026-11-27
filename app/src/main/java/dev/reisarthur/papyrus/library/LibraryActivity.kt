@@ -71,6 +71,11 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     private lateinit var emptyScroll: ScrollView
     private lateinit var pager: SwipePager
     private lateinit var nav: LinearLayout
+    /** Lupa da Biblioteca e o campo de busca que toma o lugar do título. */
+    private lateinit var searchButton: ImageView
+    private lateinit var searchBox: LinearLayout
+    private lateinit var searchInput: android.widget.EditText
+    private val searching get() = searchBox.visibility == View.VISIBLE
     private lateinit var tabs: List<HomeTab>
     private var current = 0
 
@@ -104,8 +109,8 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // nas outras abas, voltar leva para a Biblioteca antes de sair
-        if (current != 0) selectTab(0) else @Suppress("DEPRECATION") super.onBackPressed()
+        // voltar fecha a busca; nas outras abas, leva para a Biblioteca antes de sair
+        if (searching) closeSearch() else if (current != 0) selectTab(0) else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     override fun onLibraryChanged(status: String?, listChanged: Boolean) {
@@ -144,9 +149,21 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         val bar = FrameLayout(this).apply {
             minimumHeight = dp(64)
             setPadding(dp(20), dp(8), dp(20), dp(8))
+            clipToPadding = false // o campo de busca ocupa um pouco do recuo das laterais
         }
         title = text(TAB_TITLES[current], 30f, colors.onSurface)
         bar.addView(title, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.START))
+        searchButton = ImageView(this).apply {
+            setImageResource(R.drawable.ic_search)
+            setColorFilter(colors.onSurfaceVariant)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            ripple(colors.stateLayer(colors.onSurface), mask = oval(Color.WHITE))
+            contentDescription = "Pesquisar livros"
+            setOnClickListener { openSearch() }
+        }
+        bar.addView(searchButton, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = -dp(12) })
+        searchBox = buildSearchBox()
+        bar.addView(searchBox, FrameLayout.LayoutParams(-1, dp(52), Gravity.CENTER_VERTICAL).apply { marginStart = -dp(8); marginEnd = -dp(8) })
         root.addView(bar, LinearLayout.LayoutParams(-1, -2))
 
         statusBar = horizontal().apply {
@@ -281,7 +298,10 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     private fun selectTab(index: Int, animate: Boolean = true) {
         val changed = index != current
         val direction = index.compareTo(current)
+        if (changed) closeSearch()
         current = index
+        // invisível (não "sumida"): a barra não muda de altura entre as abas
+        searchButton.visibility = if (index == 0 && !searching) View.VISIBLE else View.INVISIBLE
         if (changed) slideTitle(TAB_TITLES[index], direction) else title.text = TAB_TITLES[index]
         pager.select(index, animate)
         navItems.forEachIndexed { i, item ->
@@ -303,6 +323,78 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             item.label.typeface = if (active) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
         }
         updateEmptyState()
+    }
+
+    // ---------------- Busca ----------------
+
+    /** Campo arredondado: lupa, texto e um X que fecha a busca. */
+    private fun buildSearchBox() = horizontal().apply {
+        visibility = View.GONE
+        gravity = Gravity.CENTER_VERTICAL
+        background = roundRect(colors.surfaceContainerHighest, dpf(26))
+        setPadding(dp(16), 0, dp(4), 0)
+        addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_search)
+            setColorFilter(colors.onSurfaceVariant)
+        }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(12) })
+        searchInput = android.widget.EditText(context).apply {
+            hint = "Pesquisar livros"
+            setHintTextColor(colors.onSurfaceVariant)
+            setTextColor(colors.onSurface)
+            textSize = 17f
+            background = null
+            setPadding(0, 0, 0, 0)
+            setSingleLine()
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) { library.search(s?.toString().orEmpty()) }
+            })
+            // "pesquisar" no teclado só esconde o teclado: a lista já filtra enquanto digita
+            setOnEditorActionListener { v, _, _ -> keyboard(v, false); true }
+        }
+        addView(searchInput, weight())
+        addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_close)
+            setColorFilter(colors.onSurfaceVariant)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            ripple(colors.stateLayer(colors.onSurface), mask = oval(Color.WHITE))
+            contentDescription = "Fechar busca"
+            setOnClickListener { closeSearch() }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+    }
+
+    private val library get() = tabs[0] as LibraryTab
+
+    /** O campo cresce a partir da lupa enquanto o título some. */
+    private fun openSearch() {
+        if (searching) return
+        searchBox.visibility = View.VISIBLE
+        searchBox.alpha = 0f
+        searchBox.pivotX = searchBox.width.toFloat().takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels.toFloat())
+        searchBox.scaleX = 0.85f
+        searchBox.animate().alpha(1f).scaleX(1f).setDuration(200)
+            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        title.animate().alpha(0f).setDuration(120).start()
+        searchButton.visibility = View.INVISIBLE
+        searchInput.requestFocus()
+        keyboard(searchInput, true)
+    }
+
+    private fun closeSearch() {
+        if (!searching) return
+        keyboard(searchInput, false)
+        searchInput.setText("") // limpa o filtro
+        searchBox.animate().cancel()
+        searchBox.visibility = View.GONE
+        title.animate().alpha(1f).setDuration(160).start()
+        searchButton.visibility = if (current == 0) View.VISIBLE else View.INVISIBLE
+    }
+
+    private fun keyboard(v: View, show: Boolean) {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        if (show) v.post { imm.showSoftInput(v, 0) } else imm.hideSoftInputFromWindow(v.windowToken, 0)
     }
 
     /**
