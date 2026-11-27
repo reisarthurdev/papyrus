@@ -216,38 +216,111 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         }
     }
 
+    private var reorder: android.animation.ValueAnimator? = null
+
     /**
-     * Troca de ordem animada: cada livro visível desliza da posição antiga para a nova (o
-     * "embaralhar"); os que não estavam na tela entram subindo com um fade.
+     * Troca de ordem animada como se os cartões fossem objetos de verdade: cada livro desliza da
+     * posição antiga direto para a nova, todos ao mesmo tempo, sem sumir nem piscar. Também os que
+     * estavam fora da tela (entram deslizando pela borda) e os que vão sair dela.
+     *
+     * Como a ListView recicla as linhas (a linha da posição 2 passa a mostrar outro livro), as
+     * linhas de verdade ficam escondidas durante a animação e o que se move são "fotos" delas,
+     * desenhadas numa camada por cima da lista.
      */
     private fun animateReorder(change: () -> Unit) {
+        reorder?.end()
         val list = view as ListView
-        fun idAt(child: Int) = books.getOrNull(list.firstVisiblePosition + child - list.headerViewsCount)?.id
-        val before = HashMap<Long, Int>()
-        for (i in 0 until list.childCount) idAt(i)?.let { before[it] = list.getChildAt(i).top }
+        val oldBooks = books
+        val before = captureRows(list, oldBooks)
         change()
+        if (before.rows.isEmpty()) return
         list.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 list.viewTreeObserver.removeOnPreDrawListener(this)
-                var entering = 0
-                for (i in 0 until list.childCount) {
-                    val id = idAt(i) ?: continue
-                    val row = list.getChildAt(i)
-                    row.animate().cancel()
-                    val oldTop = before[id]
-                    if (oldTop != null) {
-                        row.translationY = (oldTop - row.top).toFloat()
-                        row.alpha = 1f
-                        row.animate().translationY(0f).setStartDelay(0)
-                    } else {
-                        row.translationY = activity.dpf(24)
-                        row.alpha = 0f
-                        row.animate().translationY(0f).alpha(1f).setStartDelay(60L + 30L * entering++)
-                    }.setDuration(340).setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
+                val after = captureRows(list, books)
+                val pitch = after.pitch.takeIf { it > 0 } ?: before.pitch
+                val oldIndex = oldBooks.withIndex().associate { (i, b) -> b.id to i }
+                val newIndex = books.withIndex().associate { (i, b) -> b.id to i }
+                val moving = (before.rows.keys + after.rows.keys).mapNotNull { id ->
+                    val start = before.rows[id]?.top ?: before.virtualTop(oldIndex[id] ?: return@mapNotNull null, pitch)
+                    val end = after.rows[id]?.top ?: after.virtualTop(newIndex[id] ?: return@mapNotNull null, pitch)
+                    val shot = after.rows[id]?.shot ?: before.rows[id]?.shot ?: return@mapNotNull null
+                    MovingRow(shot, start, end)
+                }
+                // fotos que não vão ser usadas (a mesma linha antes e depois: fica a de depois)
+                val used = moving.map { it.shot }.toSet()
+                (before.rows.values + after.rows.values).forEach { if (it.shot !in used) it.shot.recycle() }
+                val left = after.left.takeIf { after.rows.isNotEmpty() } ?: before.left
+                val layer = ReorderLayer(moving, left, after.clipTop)
+                layer.setBounds(0, 0, list.width, list.height)
+                after.views.forEach { it.alpha = 0f } // as linhas reais aparecem no fim, já no lugar
+                list.overlay.add(layer)
+                reorder = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 380
+                    interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+                    addUpdateListener { layer.t = it.animatedValue as Float; layer.invalidateSelf() }
+                    addListener(object : android.animation.AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: android.animation.Animator) {
+                            list.overlay.remove(layer)
+                            for (i in 0 until list.childCount) list.getChildAt(i).alpha = 1f
+                            moving.forEach { it.shot.recycle() }
+                            reorder = null
+                        }
+                    })
+                    start()
                 }
                 return true
             }
         })
+    }
+
+    private class RowShot(val top: Int, val shot: android.graphics.Bitmap)
+    private class MovingRow(val shot: android.graphics.Bitmap, val from: Int, val to: Int)
+
+    /** Linhas de livro visíveis (id → posição e "foto"), mais o que é preciso para posições fora da tela. */
+    private class Snapshot(val rows: Map<Long, RowShot>, val views: List<View>, val firstIndex: Int,
+                           val firstTop: Int, val pitch: Int, val left: Int, val clipTop: Int) {
+        /** Onde a linha [index] estaria, mesmo fora da tela (as linhas têm todas a mesma altura). */
+        fun virtualTop(index: Int, pitch: Int) = firstTop + (index - firstIndex) * pitch
+    }
+
+    private fun captureRows(list: ListView, data: List<Book>): Snapshot {
+        val rows = HashMap<Long, RowShot>()
+        val views = ArrayList<View>()
+        val tops = ArrayList<Int>()
+        var firstIndex = -1; var firstTop = 0; var left = 0
+        for (i in 0 until list.childCount) {
+            val index = list.firstVisiblePosition + i - list.headerViewsCount
+            val book = data.getOrNull(index) ?: continue
+            val v = list.getChildAt(i)
+            if (v.width == 0 || v.height == 0) continue
+            val shot = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+            v.draw(android.graphics.Canvas(shot))
+            rows[book.id] = RowShot(v.top, shot)
+            views += v
+            tops += v.top
+            if (firstIndex < 0) { firstIndex = index; firstTop = v.top; left = v.left }
+        }
+        val pitch = if (tops.size >= 2) tops[1] - tops[0] else views.firstOrNull()?.height ?: 0
+        // o cabeçalho ("Todos os livros") não é coberto pelos cartões em movimento
+        val clipTop = if (list.firstVisiblePosition == 0 && list.childCount > 0) list.getChildAt(0).bottom else list.paddingTop
+        return Snapshot(rows, views, firstIndex, firstTop, pitch, left, clipTop)
+    }
+
+    /** Camada desenhada por cima da lista com os cartões em movimento ([t] de 0 a 1). */
+    private class ReorderLayer(private val rows: List<MovingRow>, private val left: Int, private val clipTop: Int) :
+        android.graphics.drawable.Drawable() {
+        var t = 0f
+        override fun draw(canvas: android.graphics.Canvas) {
+            canvas.save()
+            canvas.clipRect(0, clipTop, bounds.width(), bounds.height())
+            for (r in rows) canvas.drawBitmap(r.shot, left.toFloat(), r.from + (r.to - r.from) * t, null)
+            canvas.restore()
+        }
+        override fun setAlpha(alpha: Int) = Unit
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) = Unit
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
     }
 
     private fun toggleDirection() {
