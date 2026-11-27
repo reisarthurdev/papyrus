@@ -405,11 +405,9 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         if (searching) return
         searching = true
         searchBox.animate().cancel()
+        searchBox.alpha = 1f
         searchBox.visibility = View.VISIBLE
-        searchBox.alpha = 0f
-        searchBox.pivotX = searchBox.width.toFloat().takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels.toFloat())
-        searchBox.scaleX = 0.85f
-        searchBox.animate().alpha(1f).scaleX(1f).setDuration(220).setInterpolator(EMPHASIZED).withEndAction(null).start()
+        revealSearchBox()
         title.animate().alpha(0f).setDuration(120).start()
         searchButton.animate().alpha(0f).setDuration(120).withEndAction { searchButton.visibility = View.INVISIBLE }.start()
         searchInput.requestFocus()
@@ -422,14 +420,45 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         keyboard(searchInput, false)
         searchInput.setText("") // limpa o filtro
         searchInput.clearFocus()
-        // o inverso da abertura: o campo encolhe de volta para a lupa e some
-        searchBox.animate().alpha(0f).scaleX(0.85f).setDuration(180)
+        // como os menus ao fechar: só some, rápido
+        searchBox.animate().alpha(0f).setDuration(110)
             .setInterpolator(android.view.animation.AccelerateInterpolator())
             .withEndAction { searchBox.visibility = View.INVISIBLE }.start()
         title.animate().alpha(1f).setStartDelay(60).setDuration(180).withEndAction { title.animate().startDelay = 0 }.start()
         if (current == 0) {
             searchButton.visibility = View.VISIBLE
             searchButton.animate().alpha(1f).setStartDelay(60).setDuration(180).withEndAction { searchButton.animate().startDelay = 0 }.start()
+        }
+    }
+
+    /**
+     * Abertura no mesmo estilo dos menus: o campo "desenrola" a partir da lupa (cresce para a
+     * esquerda sem esticar o conteúdo) e os itens aparecem em cascata, do mais perto da lupa.
+     */
+    private fun revealSearchBox() {
+        var reveal = 0f
+        searchBox.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                val w = (view.width * reveal).toInt().coerceAtLeast(view.height)
+                outline.setRoundRect(view.width - w, 0, view.width, view.height, view.height / 2f)
+            }
+        }
+        searchBox.clipToOutline = true
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 260
+            interpolator = EMPHASIZED
+            addUpdateListener { reveal = it.animatedValue as Float; searchBox.invalidateOutline() }
+            start()
+        }
+        val n = searchBox.childCount
+        for (k in 0 until n) {
+            searchBox.getChildAt(k).apply {
+                animate().cancel()
+                alpha = 0f
+                translationX = dpf(8)
+                animate().alpha(1f).translationX(0f).setStartDelay(30L + (n - 1 - k) * 22L).setDuration(180)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            }
         }
     }
 

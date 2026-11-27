@@ -166,20 +166,23 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         setOnClickListener { toggleDirection() }
     }
     private val allTitle = activity.text("Todos os livros", 22f, colors.onSurface)
+    /** "Todos os livros" com o botão de ordenar/filtrar no canto direito (topo do painel). */
+    private val allRow = activity.horizontal().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(activity.dp(20), activity.dp(20), activity.dp(4), activity.dp(4))
+        addView(allTitle, weight())
+        addView(sortButton, LinearLayout.LayoutParams(activity.dp(44), activity.dp(44)))
+        // "|" separando o critério da direção
+        addView(View(activity).apply { setBackgroundColor(colors.outlineVariant) },
+            LinearLayout.LayoutParams(activity.dp(1), activity.dp(24)).apply { marginStart = activity.dp(4); marginEnd = activity.dp(4) })
+        addView(directionButton, LinearLayout.LayoutParams(activity.dp(44), activity.dp(44)))
+    }
     private val header = activity.vertical().apply {
         addView(recentBlock)
-        // "Todos os livros" com o botão de ordenar/filtrar no canto direito
-        addView(activity.horizontal().apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(activity.dp(20), activity.dp(20), activity.dp(4), activity.dp(4))
-            addView(allTitle, weight())
-            addView(sortButton, LinearLayout.LayoutParams(activity.dp(44), activity.dp(44)))
-            // "|" separando o critério da direção
-            addView(View(activity).apply { setBackgroundColor(colors.outlineVariant) },
-                LinearLayout.LayoutParams(activity.dp(1), activity.dp(24)).apply { marginStart = activity.dp(4); marginEnd = activity.dp(4) })
-            addView(directionButton, LinearLayout.LayoutParams(activity.dp(44), activity.dp(44)))
-        })
+        addView(allRow)
     }
+    /** Fundo um tom mais claro atrás de "Todos os livros", separando-o dos recentes. */
+    private val panelPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = colors.surfaceContainerLow }
     private val headerHolder = FrameLayout(activity).apply { addView(header) }
     private var allBooks: List<Book> = emptyList()
     private var recentCount = 0
@@ -188,7 +191,17 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
     /** Compara títulos/autores como gente: ignora acentos e maiúsculas ("Ética" junto de "etica"). */
     private val collator = java.text.Collator.getInstance(java.util.Locale("pt", "BR")).apply { strength = java.text.Collator.PRIMARY }
 
-    override val view: View = ListView(activity).noScrollbars().apply {
+    override val view: View = object : ListView(activity) {
+        // o painel acompanha a rolagem: começa no "Todos os livros" e vai até o fim da tela
+        override fun dispatchDraw(canvas: Canvas) {
+            val r = activity.dpf(28)
+            val top = if (firstVisiblePosition == 0 && childCount > 0) {
+                getChildAt(0).top + header.top + allRow.top + activity.dpf(6)
+            } else -r // o cabeçalho já saiu da tela: o painel ocupa tudo
+            canvas.drawRoundRect(0f, top, width.toFloat(), height + r, r, r, panelPaint)
+            super.dispatchDraw(canvas)
+        }
+    }.noScrollbars().apply {
         // "esticadinha" ao puxar além do fim (padrão do Android 12+), mesmo com poucos livros
         overScrollMode = View.OVER_SCROLL_ALWAYS
         divider = null
@@ -480,7 +493,7 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         private fun createRow(): View {
             val row = activity.horizontal().apply {
                 setPadding(activity.dp(12), activity.dp(12), activity.dp(16), activity.dp(12))
-                ripple(colors.stateLayer(colors.onSurface), roundRect(colors.surfaceContainerLow, activity.dpf(16)), roundRect(Color.WHITE, activity.dpf(16)))
+                ripple(colors.stateLayer(colors.onSurface), roundRect(colors.surfaceContainer, activity.dpf(16)), roundRect(Color.WHITE, activity.dpf(16)))
                 // o clique é da ListView: o cartão só espelha o estado de "pressionado" do item
                 isClickable = false
                 isFocusable = false
@@ -658,7 +671,6 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
     private val folderPath = activity.text("", 16f, colors.onSurface)
-    private val bookCount = activity.text("", 14f, colors.onSurfaceVariant)
 
     private val content = activity.vertical().apply {
         setPadding(activity.dp(16), activity.dp(4), activity.dp(16), activity.dp(24))
@@ -678,8 +690,7 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
         addView(card("Biblioteca").apply {
             addView(outlinedField("Pasta de livros", folderPath) { host.pickFolder() })
             addView(tonalButton("Atualizar biblioteca") { host.rescan() },
-                LinearLayout.LayoutParams(-2, -2).apply { topMargin = activity.dp(16) })
-            addView(bookCount.apply { setPadding(0, activity.dp(14), 0, 0) })
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(16) })
         })
 
         addView(card("Dados").apply {
@@ -696,8 +707,6 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
 
     override fun bind(data: HomeData) {
         folderPath.text = host.folderPath ?: "Nenhuma pasta escolhida. Toque para escolher."
-        val n = data.books.size
-        bookCount.text = when (n) { 0 -> "Nenhum livro nessa pasta"; 1 -> "1 livro nessa pasta"; else -> "$n livros nessa pasta" }
     }
 
     /** "Cores dinâmicas (Material You)" com um interruptor; tocar na linha toda também alterna. */
@@ -749,7 +758,7 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
     private fun tonalButton(label: String, onClick: () -> Unit) = activity.text(label, 15f, colors.onSecondaryContainer).apply {
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         gravity = Gravity.CENTER
-        setPadding(activity.dp(24), activity.dp(14), activity.dp(24), activity.dp(14))
+        setPadding(activity.dp(24), activity.dp(18), activity.dp(24), activity.dp(18))
         ripple(colors.stateLayer(colors.onSecondaryContainer), roundRect(colors.secondaryContainer, activity.dpf(28)))
         setOnClickListener { onClick() }
     }
