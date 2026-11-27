@@ -69,11 +69,39 @@ interface HomeHost {
     fun exportData()
 }
 
+/**
+ * Texto de uma linha que, quando não cabe, desliza devagar para mostrar o resto (letreiro), em vez
+ * de cortar com "…". O "selecionado" é o que liga o deslize no Android (não muda o visual).
+ */
+internal fun Activity.marqueeText(sizeSp: Float, color: Int): TextView = MarqueeText(this).apply {
+    textSize = sizeSp
+    setTextColor(color)
+    isSingleLine = true
+    ellipsize = TextUtils.TruncateAt.MARQUEE
+    marqueeRepeatLimit = -1 // continua deslizando enquanto o texto estiver na tela
+    isHorizontalFadingEdgeEnabled = true
+}
+
+/**
+ * O letreiro do Android só anda em texto "focado" ou "selecionado", e a lista desmarca a seleção
+ * das linhas sozinha: este texto se declara sempre focado (só para o letreiro; não recebe teclado).
+ */
+private class MarqueeText(context: Context) : TextView(context) {
+    override fun isFocused() = true
+}
+
 /** Uma aba da tela inicial: a view é criada uma vez e atualizada a cada [bind]. */
 abstract class HomeTab(protected val activity: Activity, protected val host: HomeHost) {
     protected val colors get() = host.colors
     abstract val view: View
     abstract fun bind(data: HomeData)
+
+    /** Posição de rolagem atual (para a aba remontada na troca de tema voltar ao mesmo ponto). */
+    open fun saveScroll(): Any? = (view as? ScrollView)?.scrollY
+    open fun restoreScroll(state: Any?) {
+        val y = state as? Int ?: return
+        view.post { view.scrollTo(0, y) }
+    }
 }
 
 /** Barra de progresso fina e arredondada do Material 3. */
@@ -329,6 +357,14 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         applySort(animate = true)
     }
 
+    override fun saveScroll(): Any = (view as ListView).onSaveInstanceState()!! to (recentRow.parent as View).scrollX
+
+    override fun restoreScroll(state: Any?) {
+        val (list, recentX) = state as? Pair<*, *> ?: return
+        (view as ListView).onRestoreInstanceState(list as android.os.Parcelable)
+        (recentRow.parent as View).let { s -> s.post { s.scrollTo(recentX as Int, 0) } }
+    }
+
     /** Busca por título, autor ou nome do arquivo, sem ligar para acentos e maiúsculas. */
     fun search(text: String) {
         val q = plain(text.trim())
@@ -396,11 +432,7 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
             })
         }
         addView(frame, LinearLayout.LayoutParams(w, w * 3 / 2))
-        val title = activity.text("", 15f, colors.onSurface).apply {
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, activity.dp(10), 0, 0)
-        }
+        val title = activity.marqueeText(15f, colors.onSurface).apply { setPadding(0, activity.dp(10), 0, 0) }
         addView(title, LinearLayout.LayoutParams(w, -2))
         tag = RecentHolder(cover, title, percent)
         layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = activity.dp(8) }
@@ -457,8 +489,8 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
             val cover = host.covers.newView(activity.dpf(8), colors.surfaceContainerHighest)
             row.addView(cover, LinearLayout.LayoutParams(activity.dp(56), activity.dp(84)))
             val texts = activity.vertical().apply { setPadding(activity.dp(16), 0, 0, 0) }
-            val title = activity.text("", 16f, colors.onSurface).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
-            val author = activity.text("", 14f, colors.onSurfaceVariant).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val title = activity.marqueeText(16f, colors.onSurface)
+            val author = activity.marqueeText(14f, colors.onSurfaceVariant)
             texts.addView(title)
             texts.addView(author, LinearLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(2) })
             val progressRow = activity.horizontal().apply { setPadding(0, activity.dp(10), 0, 0) }
@@ -500,10 +532,12 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
 class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
-    private val content = activity.vertical().apply { setPadding(0, 0, 0, activity.dp(24)) }
+    // embaixo sobra espaço para o botão "+" (que fica por cima) não cobrir a última estante
+    private val content = activity.vertical().apply { setPadding(0, 0, 0, activity.dp(96)) }
 
     override val view: View = ScrollView(activity).noScrollbars().apply {
         overScrollMode = View.OVER_SCROLL_ALWAYS
+        isFillViewport = true
         addView(content)
     }
 
@@ -513,24 +547,26 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         data.shelves.forEach { shelf ->
             content.addView(section(shelf, ready.filter { data.shelfOf[it.id] == shelf.id }))
         }
-        // "Nova estante" logo depois da última estante (ou sozinho, um pouco abaixo do topo)
-        content.addView(newShelfButton(), LinearLayout.LayoutParams(-2, -2).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = if (data.shelves.isEmpty()) activity.dp(40) else activity.dp(4)
-        })
+        if (data.shelves.isEmpty()) {
+            content.addView(activity.text("Nenhuma estante ainda. Toque em + para criar.", 15f, colors.onSurfaceVariant).apply {
+                gravity = Gravity.CENTER
+                setPadding(activity.dp(32), activity.dp(40), activity.dp(32), 0)
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
     }
 
-    /** Botão "da cor do fundo": só ícone e texto, com a ondinha do toque. */
-    private fun newShelfButton() = activity.horizontal().apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(activity.dp(16), activity.dp(12), activity.dp(20), activity.dp(12))
-        ripple(colors.stateLayer(colors.primary), mask = roundRect(Color.WHITE, activity.dpf(24)))
-        addView(ImageView(activity).apply {
-            setImageResource(R.drawable.ic_add)
-            setColorFilter(colors.primary)
-        }, LinearLayout.LayoutParams(activity.dp(22), activity.dp(22)).apply { marginEnd = activity.dp(10) })
-        addView(activity.text("Nova estante", 15f, colors.primary))
-        setOnClickListener { host.newShelf() }
+    override fun saveScroll(): Any = view.scrollY to carousels().map { it.scrollX }
+
+    override fun restoreScroll(state: Any?) {
+        val (y, xs) = state as? Pair<*, *> ?: return
+        view.post {
+            view.scrollTo(0, y as Int)
+            carousels().forEachIndexed { i, c -> ((xs as List<*>).getOrNull(i) as? Int)?.let { c.scrollTo(it, 0) } }
+        }
+    }
+
+    private fun carousels(): List<View> = (0 until content.childCount).mapNotNull { i ->
+        (content.getChildAt(i) as? ViewGroup)?.let { box -> (0 until box.childCount).map(box::getChildAt).firstOrNull { it is Carousel } }
     }
 
     /** Uma estante: nome + quantidade + ⋮, e um carrossel de capas. */
@@ -552,7 +588,7 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         box.addView(head)
 
         if (books.isEmpty()) {
-            box.addView(activity.text("Nenhum livro. Toque em ⋮ para adicionar.", 14f, colors.onSurfaceVariant).apply {
+            box.addView(activity.text("Nenhum livro. Use \"Adicionar à estante\" no menu de um livro.", 14f, colors.onSurfaceVariant).apply {
                 setPadding(activity.dp(20), activity.dp(8), activity.dp(20), activity.dp(8))
             })
         } else {

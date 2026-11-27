@@ -106,10 +106,20 @@ class SwipePager(context: Context) : FrameLayout(context) {
         return i.takeIf { it in pages.indices }
     }
 
+    /**
+     * Na primeira/última aba a página só cede um pouquinho: quanto mais se puxa, menos ela anda,
+     * sem passar de [MAX_EDGE_PULL_DP] (como um elástico).
+     */
+    private fun edgePull(raw: Float): Float {
+        val max = MAX_EDGE_PULL_DP * resources.displayMetrics.density
+        val pulled = abs(raw) * 0.25f
+        return Math.signum(raw) * max * (1f - 1f / (1f + pulled / max))
+    }
+
     /** Página atual acompanha o dedo; a vizinha aparece colada a ela. Sem vizinha, só resiste. */
     private fun drag(raw: Float) {
         val n = neighbor(raw)
-        val offset = if (n == null) raw * 0.25f else raw
+        val offset = if (n == null) edgePull(raw) else raw
         pages[current].translationX = offset
         pages.forEachIndexed { i, v -> if (i != current && i != n) v.visibility = View.GONE }
         if (n != null) {
@@ -158,5 +168,9 @@ class SwipePager(context: Context) : FrameLayout(context) {
             }
         }
         return false
+    }
+
+    private companion object {
+        const val MAX_EDGE_PULL_DP = 24f
     }
 }

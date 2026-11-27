@@ -75,6 +75,8 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     private lateinit var nav: LinearLayout
     /** Lupa da Biblioteca e o campo de busca que toma o lugar do título. */
     private lateinit var searchButton: ImageView
+    /** Botão "+" (nova estante), só na aba Estantes. */
+    private lateinit var addShelfButton: ImageView
     private lateinit var searchBox: LinearLayout
     private lateinit var searchInput: android.widget.EditText
     /** Busca aberta (ou abrindo): o campo está visível e não está no meio do fechamento. */
@@ -211,7 +213,21 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             tabs.drop(1).forEach { addPage(it.view) }
             onPageSelected = { selectTab(it, animate = false) }
         }
-        root.addView(pager, LinearLayout.LayoutParams(-1, 0, 1f))
+        // botão "+" das Estantes, por cima das páginas no canto de baixo
+        addShelfButton = ImageView(this).apply {
+            setImageResource(R.drawable.ic_add)
+            setColorFilter(colors.onPrimaryContainer)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            ripple(colors.stateLayer(colors.onPrimaryContainer), roundRect(colors.primaryContainer, dpf(16)))
+            elevation = dpf(3)
+            contentDescription = "Nova estante"
+            visibility = if (current == SHELVES) View.VISIBLE else View.INVISIBLE
+            setOnClickListener { newShelf() }
+        }
+        root.addView(FrameLayout(this).apply {
+            addView(pager, FrameLayout.LayoutParams(-1, -1))
+            addView(addShelfButton, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(16), dp(16)) })
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
 
         nav = buildNavBar()
         root.addView(nav, LinearLayout.LayoutParams(-1, -2))
@@ -312,11 +328,13 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         if (changed) closeSearch()
         current = index
         if (changed && (old == 0 || index == 0)) {
-            slideSearchIcon(entering = index == 0, direction)
+            slideAlong(searchButton, entering = index == 0, direction)
         } else {
             // invisível (não "sumida"): a barra não muda de altura entre as abas
             searchButton.visibility = if (index == 0 && !searching) View.VISIBLE else View.INVISIBLE
         }
+        if (changed && (old == SHELVES || index == SHELVES)) slideAlong(addShelfButton, entering = index == SHELVES, direction)
+        else addShelfButton.visibility = if (index == SHELVES) View.VISIBLE else View.INVISIBLE
         if (changed) slideTitle(TAB_TITLES[index], direction) else title.text = TAB_TITLES[index]
         pager.select(index, animate)
         navItems.forEachIndexed { i, item ->
@@ -440,18 +458,21 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         spareTitle = outgoing
     }
 
-    /** A lupa (só da Biblioteca) entra e sai junto com o título, no mesmo deslize. */
-    private fun slideSearchIcon(entering: Boolean, direction: Int) {
+    /**
+     * Botões de uma aba só (a lupa da Biblioteca, o "+" das Estantes) entram e saem junto com o
+     * título, no mesmo deslize.
+     */
+    private fun slideAlong(button: View, entering: Boolean, direction: Int) {
         val distance = titleBar.width.toFloat().takeIf { it > 0 } ?: resources.displayMetrics.widthPixels.toFloat()
-        searchButton.animate().cancel()
-        searchButton.alpha = 1f
+        button.animate().cancel()
+        button.alpha = 1f
         if (entering) {
-            searchButton.visibility = View.VISIBLE
-            searchButton.translationX = distance * direction
-            searchButton.animate().translationX(0f).setStartDelay(0).setDuration(TITLE_MS).setInterpolator(EMPHASIZED).withEndAction(null).start()
+            button.visibility = View.VISIBLE
+            button.translationX = distance * direction
+            button.animate().translationX(0f).setStartDelay(0).setDuration(TITLE_MS).setInterpolator(EMPHASIZED).withEndAction(null).start()
         } else {
-            searchButton.animate().translationX(-distance * direction).setStartDelay(0).setDuration(TITLE_MS).setInterpolator(EMPHASIZED)
-                .withEndAction { searchButton.visibility = View.INVISIBLE; searchButton.translationX = 0f }.start()
+            button.animate().translationX(-distance * direction).setStartDelay(0).setDuration(TITLE_MS).setInterpolator(EMPHASIZED)
+                .withEndAction { button.visibility = View.INVISIBLE; button.translationX = 0f }.start()
         }
     }
 
@@ -479,6 +500,8 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         val next = appColors
         if (next.sameAs(colors)) return // ex.: "Sistema" com o sistema já no mesmo tema
         val decor = window.decorView as FrameLayout
+        // cada aba volta para o mesmo ponto da rolagem (remontar a tela levava todas ao topo)
+        val scrolls = tabs.map { it.saveScroll() }
         crossfade(decor, decor) {
             colors = next
             themeShownBefore = themeBefore
@@ -487,6 +510,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             selectTab(current, animate = false)
             showStatus(LibraryManager.status, immediate = true)
             bindAll()
+            tabs.forEachIndexed { i, tab -> tab.restoreScroll(scrolls.getOrNull(i)) }
         }
     }
 
@@ -703,54 +727,18 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
     override fun shelfMenu(anchor: View, shelf: Shelf) {
         showM3Menu(anchor, isNightMode(), listOf(
-            MenuEntry(R.drawable.ic_add, "Adicionar livros") { chooseBooks(shelf) },
             MenuEntry(R.drawable.ic_text, "Renomear") {
                 prompt("Renomear estante", null, shelf.name) { name -> Bg.load({ db.renameShelf(shelf.id, name) }) { reload() } }
             },
             MenuEntry(R.drawable.ic_delete, "Excluir") {
                 alert(isNightMode())
                     .setTitle("Excluir a estante \"${shelf.name}\"?")
-                    .setMessage("Os livros dela voltam para Sem estante. Nenhum arquivo é apagado.")
+                    .setMessage("Os livros dela continuam na biblioteca. Nenhum arquivo é apagado.")
                     .setPositiveButton("Excluir") { _, _ -> Bg.load({ db.deleteShelf(shelf.id) }) { reload() } }
                     .setNegativeButton("Cancelar", null)
                     .show()
             },
         ))
-    }
-
-    /** Lista de livros com caixas de marcar: marcados ficam nesta estante, desmarcados saem dela. */
-    private fun chooseBooks(shelf: Shelf) {
-        val books = data.books.filter { it.status == BookStatus.READY }
-        if (books.isEmpty()) return
-        val boxes = books.map { book ->
-            android.widget.CheckBox(this).apply {
-                text = book.title
-                textSize = 15f
-                setTextColor(colors.onSurface)
-                buttonTintList = android.content.res.ColorStateList.valueOf(colors.primary)
-                isChecked = data.shelfOf[book.id] == shelf.id
-                setPadding(dp(8), dp(10), 0, dp(10))
-            }
-        }
-        val list = vertical().apply { setPadding(dp(16), 0, dp(16), 0); boxes.forEach { addView(it) } }
-        val scroll = ScrollView(this).noScrollbars().apply { addView(list) }
-        // a lista rola dentro do diálogo sem empurrar os botões para fora da tela
-        val box = FrameLayout(this).apply {
-            addView(scroll, FrameLayout.LayoutParams(-1, minOf(dp(56) * books.size, resources.displayMetrics.heightPixels / 2)))
-        }
-        alert(isNightMode())
-            .setTitle("Livros em \"${shelf.name}\"")
-            .setView(box)
-            .setPositiveButton("Salvar") { _, _ ->
-                Bg.load({
-                    books.forEachIndexed { i, book ->
-                        val inShelf = data.shelfOf[book.id] == shelf.id
-                        if (boxes[i].isChecked != inShelf) db.setShelf(book.id, if (boxes[i].isChecked) shelf.id else null)
-                    }
-                }) { reload() }
-            }
-            .setNegativeButton("Cancelar", null)
-            .show()
     }
 
     /**
@@ -901,6 +889,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         const val REQ_FOLDER = 10
         const val REQ_EXPORT = 11
         const val TITLE_MS = 240L
+        const val SHELVES = 1
         const val STATUS_DELAY_MS = 400L
         const val STATUS_MIN_MS = 1200L
         /** Curva "emphasized" do Material 3: sai rápido e assenta devagar. */
