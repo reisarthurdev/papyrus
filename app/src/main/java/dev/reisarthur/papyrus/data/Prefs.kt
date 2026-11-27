@@ -29,20 +29,17 @@ object Prefs {
         get() = sp.getBoolean("dynamicColors", true)
         set(v) = sp.edit().putBoolean("dynamicColors", v).apply()
 
-    /** Ordem da lista "Todos os livros". */
-    enum class LibrarySort(val label: String) {
-        RECENT("Lidos por último"), ADDED("Adicionados por último"), TITLE("Título (A–Z)"),
-        AUTHOR("Autor (A–Z)"), PROGRESS("Progresso"),
-    }
+    /** Critério da lista "Todos os livros". */
+    enum class LibrarySort(val label: String) { NAME("Nome"), DATE("Data"), TYPE("Tipo"), SIZE("Tamanho") }
 
     var librarySort: LibrarySort
-        get() = LibrarySort.entries.getOrElse(sp.getInt("librarySort", 0)) { LibrarySort.RECENT }
-        set(v) = sp.edit().putInt("librarySort", v.ordinal).apply()
+        get() = LibrarySort.entries.getOrElse(sp.getInt("librarySort2", 0)) { LibrarySort.NAME }
+        set(v) = sp.edit().putInt("librarySort2", v.ordinal).apply()
 
-    /** Filtro de formato da lista ("" = todos; senão o nome do formato: EPUB, PDF, TXT). */
-    var libraryFormat: String
-        get() = sp.getString("libraryFormat", "") ?: ""
-        set(v) = sp.edit().putString("libraryFormat", v).apply()
+    /** Ordem crescente (A→Z, mais antigo, menor) ou decrescente. */
+    var sortAscending: Boolean
+        get() = sp.getBoolean("sortAscending", true)
+        set(v) = sp.edit().putBoolean("sortAscending", v).apply()
 
     /** Todas as preferências, para a exportação (sem a pasta: ela só vale neste aparelho). */
     fun exportable(): Map<String, Any?> = sp.all.filterKeys { it != "tree" }

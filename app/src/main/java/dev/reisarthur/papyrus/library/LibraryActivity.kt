@@ -429,9 +429,9 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         incoming.alpha = 1f // (trocar de aba fecha a busca, então o título volta a aparecer)
         incoming.translationX = distance * direction
         incoming.visibility = View.VISIBLE
-        outgoing.animate().translationX(-distance * direction).setDuration(320).setInterpolator(EMPHASIZED)
+        outgoing.animate().translationX(-distance * direction).setDuration(TITLE_MS).setInterpolator(EMPHASIZED)
             .withEndAction { outgoing.visibility = View.INVISIBLE; outgoing.translationX = 0f }.start()
-        incoming.animate().translationX(0f).setDuration(320).setInterpolator(EMPHASIZED).start()
+        incoming.animate().translationX(0f).setDuration(TITLE_MS).setInterpolator(EMPHASIZED).start()
         title = incoming
         spareTitle = outgoing
     }
@@ -602,7 +602,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     }
 
     override fun bookOptions(book: Book) {
-        val items = arrayOf("Renomear", "Estante", "Reimportar (refazer a formatação)", "Excluir o arquivo do aparelho")
+        val items = arrayOf("Renomear", "Adicionar à estante", "Reimportar (refazer a formatação)", "Excluir o arquivo do aparelho")
         alert(isNightMode())
             .setTitle(book.title)
             .setItems(items) { _, which ->
@@ -620,9 +620,8 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     override fun bookMenu(anchor: View, book: Book) {
         showM3Menu(anchor, isNightMode(), listOf(
             MenuEntry(R.drawable.ic_text, "Renomear") { showRename(book) },
-            MenuEntry(R.drawable.ic_shelves, "Estante") { chooseShelf(book) },
-            MenuEntry(R.drawable.ic_refresh, "Reimportar") { LibraryManager.reimport(this, book.id) },
-            MenuEntry(R.drawable.ic_close, "Excluir") { confirmDelete(book) },
+            MenuEntry(R.drawable.ic_shelves, "Adicionar à estante") { chooseShelf(book) },
+            MenuEntry(R.drawable.ic_delete, "Excluir") { confirmDelete(book) },
         ))
     }
 
@@ -667,7 +666,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             MenuEntry(R.drawable.ic_text, "Renomear") {
                 prompt("Renomear estante", null, shelf.name) { name -> Bg.load({ db.renameShelf(shelf.id, name) }) { reload() } }
             },
-            MenuEntry(R.drawable.ic_close, "Excluir") {
+            MenuEntry(R.drawable.ic_delete, "Excluir") {
                 alert(isNightMode())
                     .setTitle("Excluir a estante \"${shelf.name}\"?")
                     .setMessage("Os livros dela voltam para Sem estante. Nenhum arquivo é apagado.")
@@ -713,17 +712,73 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             .show()
     }
 
-    /** Escolher a estante de um livro pelo menu dele (na Biblioteca). */
-    private fun chooseShelf(book: Book) {
-        if (data.shelves.isEmpty()) {
-            Toast.makeText(this, "Crie uma estante na aba Estantes primeiro.", Toast.LENGTH_SHORT).show()
-            return
+    /**
+     * "Adicionar à estante": um campo com a estante escolhida (abre a lista ao tocar) e dois
+     * botões, "Criar estante" e "Adicionar", no estilo dos diálogos do Material 3.
+     */
+    internal fun chooseShelf(book: Book) {
+        val shelves = data.shelves
+        var picked: Shelf? = shelves.firstOrNull { it.id == data.shelfOf[book.id] } ?: shelves.firstOrNull()
+        lateinit var dialog: android.app.Dialog
+
+        val name = text(picked?.name ?: "Nenhuma estante criada", 17f, if (picked != null) colors.onSurface else colors.onSurfaceVariant).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        val names = data.shelves.map { it.name } + "Nenhuma"
-        alert(isNightMode())
-            .setTitle("Estante de \"${book.title}\"")
-            .setItems(names.toTypedArray()) { _, which -> moveToShelf(book.id, data.shelves.getOrNull(which)?.id) }
-            .show()
+        val arrow = ImageView(this).apply { setImageResource(R.drawable.ic_arrow_drop_down); setColorFilter(colors.onSurfaceVariant) }
+        val field = horizontal().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), 0, dp(12), 0)
+            minimumHeight = dp(56)
+            ripple(colors.stateLayer(colors.onSurface), roundRect(Color.TRANSPARENT, dpf(6), colors.outline, dp(1)), roundRect(Color.WHITE, dpf(6)))
+            addView(ImageView(context).apply { setImageResource(R.drawable.ic_shelves); setColorFilter(colors.onSurfaceVariant) },
+                LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(16) })
+            addView(name, weight())
+            addView(arrow, LinearLayout.LayoutParams(dp(24), dp(24)))
+            isEnabled = shelves.isNotEmpty()
+        }
+        field.setOnClickListener {
+            // a setinha vira para cima enquanto a lista está aberta
+            arrow.animate().rotation(180f).setDuration(200).start()
+            showM3Menu(field, isNightMode(), shelves.map { shelf ->
+                MenuEntry(if (shelf == picked) R.drawable.ic_check else null, shelf.name) {
+                    picked = shelf
+                    name.text = shelf.name
+                }
+            }, width = field.width).setOnDismissListener { arrow.animate().rotation(0f).setDuration(200).start() }
+        }
+
+        val create = text("Criar estante", 15f, colors.onSurface).apply {
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            ripple(colors.stateLayer(colors.onSurface), roundRect(Color.TRANSPARENT, dpf(28), colors.outline, dp(1)))
+            setOnClickListener {
+                dialog.dismiss()
+                // cria e já coloca o livro nela
+                prompt("Nova estante", null, "") { shelfName ->
+                    Bg.load({ db.setShelf(book.id, db.createShelf(shelfName)) }) { reload() }
+                }
+            }
+        }
+        val add = text("Adicionar", 15f, colors.onPrimary).apply {
+            gravity = Gravity.CENTER
+            typeface = create.typeface
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            ripple(colors.stateLayer(colors.onPrimary), roundRect(colors.primary, dpf(28)))
+            alpha = if (picked != null) 1f else 0.38f
+            isEnabled = picked != null
+            setOnClickListener { dialog.dismiss(); picked?.let { moveToShelf(book.id, it.id) } }
+        }
+        val content = vertical().apply {
+            setPadding(dp(24), dp(4), dp(24), 0)
+            addView(field, LinearLayout.LayoutParams(-1, -2))
+            addView(horizontal().apply {
+                addView(create, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(12) })
+                addView(add, LinearLayout.LayoutParams(0, -2, 1f))
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24); bottomMargin = dp(6) })
+        }
+        dialog = alert(isNightMode()).setTitle("Adicionar à estante").setView(content).show()
     }
 
     override fun moveToShelf(bookId: Long, shelfId: Long?) {
@@ -804,6 +859,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     private companion object {
         const val REQ_FOLDER = 10
         const val REQ_EXPORT = 11
+        const val TITLE_MS = 240L
         const val STATUS_DELAY_MS = 400L
         const val STATUS_MIN_MS = 1200L
         /** Curva "emphasized" do Material 3: sai rápido e assenta devagar. */

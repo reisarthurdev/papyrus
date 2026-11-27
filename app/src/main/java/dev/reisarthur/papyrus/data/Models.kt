@@ -40,6 +40,8 @@ data class Book(
     val addedAt: Long,
 ) {
     val lastLocator get() = Locator(lastSection, lastOffset)
+    /** Tamanho do arquivo em bytes (guardado na chave "nome|tamanho"). */
+    val fileSize get() = key.substringAfterLast('|').toLongOrNull() ?: 0L
 }
 
 /** Destaque colorido com nota opcional, ancorado num trecho do texto. */

@@ -19,7 +19,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.reisarthur.papyrus.R
 import dev.reisarthur.papyrus.data.Book
-import dev.reisarthur.papyrus.data.BookFormat
 import dev.reisarthur.papyrus.data.BookStatus
 import dev.reisarthur.papyrus.data.Locator
 import dev.reisarthur.papyrus.data.NoteItem
@@ -128,8 +127,18 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         setColorFilter(colors.onSurfaceVariant)
         setPadding(activity.dp(10), activity.dp(10), activity.dp(10), activity.dp(10))
         ripple(colors.stateLayer(colors.onSurface), mask = oval(Color.WHITE))
-        contentDescription = "Ordenar e filtrar"
+        contentDescription = "Ordenar por"
         setOnClickListener { showSortMenu() }
+    }
+    /** Setinha da direção: para cima = crescente; gira 180° ao alternar. */
+    private val directionButton = ImageView(activity).apply {
+        setImageResource(R.drawable.ic_arrow_upward)
+        setColorFilter(colors.onSurfaceVariant)
+        setPadding(activity.dp(10), activity.dp(10), activity.dp(10), activity.dp(10))
+        ripple(colors.stateLayer(colors.onSurface), mask = oval(Color.WHITE))
+        rotation = if (Prefs.sortAscending) 0f else 180f
+        contentDescription = "Inverter ordem"
+        setOnClickListener { toggleDirection() }
     }
     private val allTitle = activity.text("Todos os livros", 22f, colors.onSurface)
     private val header = activity.vertical().apply {
@@ -140,6 +149,10 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
             setPadding(activity.dp(20), activity.dp(20), activity.dp(4), activity.dp(4))
             addView(allTitle, weight())
             addView(sortButton, LinearLayout.LayoutParams(activity.dp(44), activity.dp(44)))
+            // "|" separando o critério da direção
+            addView(View(activity).apply { setBackgroundColor(colors.outlineVariant) },
+                LinearLayout.LayoutParams(activity.dp(1), activity.dp(24)).apply { marginStart = activity.dp(4); marginEnd = activity.dp(4) })
+            addView(directionButton, LinearLayout.LayoutParams(activity.dp(44), activity.dp(44)))
         })
     }
     private val headerHolder = FrameLayout(activity).apply { addView(header) }
@@ -179,34 +192,35 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
     /** Ordem e filtro escolhidos no botão ao lado de "Todos os livros". */
     private fun applySort() {
-        val format = Prefs.libraryFormat
         recentBlock.visibility = if (recentCount == 0 || query.isNotEmpty()) View.GONE else View.VISIBLE
-        val filtered = allBooks.filter {
-            (format.isEmpty() || it.format.name == format) &&
-                (query.isEmpty() || plain("${it.title} ${it.author} ${it.fileName}").contains(query))
+        val filtered = if (query.isEmpty()) allBooks else allBooks.filter { plain("${it.title} ${it.author} ${it.fileName}").contains(query) }
+        val byTitle = Comparator<Book> { a, b -> collator.compare(a.title, b.title) }
+        val criterion: Comparator<Book> = when (Prefs.librarySort) {
+            Prefs.LibrarySort.NAME -> byTitle
+            Prefs.LibrarySort.DATE -> compareBy { it.addedAt }
+            Prefs.LibrarySort.TYPE -> compareBy { it.format.name }
+            Prefs.LibrarySort.SIZE -> compareBy { it.fileSize }
         }
-        val sorted = when (Prefs.librarySort) {
-            // nunca abertos vão para o fim, em ordem alfabética
-            Prefs.LibrarySort.RECENT ->
-                filtered.sortedWith(compareByDescending<Book> { it.lastOpened }.thenComparator { a, b -> collator.compare(a.title, b.title) })
-            Prefs.LibrarySort.ADDED -> filtered.sortedByDescending { it.addedAt }
-            Prefs.LibrarySort.TITLE -> filtered.sortedWith { a, b -> collator.compare(a.title, b.title) }
-            Prefs.LibrarySort.AUTHOR ->
-                // sem autor vai para o fim
-                filtered.sortedWith(compareBy<Book> { it.author.isBlank() }.thenComparator { a, b -> collator.compare(a.author, b.author) }
-                    .thenComparator { a, b -> collator.compare(a.title, b.title) })
-            Prefs.LibrarySort.PROGRESS -> filtered.sortedByDescending { it.progress }
-        }
+        // empates (mesmo tipo, mesma data) sempre em ordem alfabética, seja qual for a direção
+        val sorted = filtered.sortedWith((if (Prefs.sortAscending) criterion else criterion.reversed()).then(byTitle))
         allTitle.text = when {
-            query.isNotEmpty() -> if (sorted.isEmpty()) "Nenhum resultado" else if (sorted.size == 1) "1 resultado" else "${sorted.size} resultados"
-            format.isEmpty() -> "Todos os livros"
-            else -> "Livros $format"
+            query.isEmpty() -> "Todos os livros"
+            sorted.isEmpty() -> "Nenhum resultado"
+            sorted.size == 1 -> "1 resultado"
+            else -> "${sorted.size} resultados"
         }
         // a importação avisa várias vezes: só redesenha se algo mudou de fato
         if (sorted != books) {
             books = sorted
             adapter.notifyDataSetChanged()
         }
+    }
+
+    private fun toggleDirection() {
+        Prefs.sortAscending = !Prefs.sortAscending
+        directionButton.animate().rotation(if (Prefs.sortAscending) 0f else 180f).setDuration(260)
+            .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
+        applySort()
     }
 
     /** Busca por título, autor ou nome do arquivo, sem ligar para acentos e maiúsculas. */
@@ -221,16 +235,9 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(ACCENTS, "").lowercase()
 
     private fun showSortMenu() {
-                val check = { on: Boolean -> if (on) R.drawable.ic_check else null }
-        val formats = listOf("" to "Todos os formatos") +
-            BookFormat.entries.map { it.name to "Só ${it.name}" }
-        activity.showM3Menu(sortButton, colors.dark,
-            Prefs.LibrarySort.entries.map { sort ->
-                MenuEntry(check(Prefs.librarySort == sort), sort.label) { Prefs.librarySort = sort; applySort() }
-            } + formats.map { (key, label) ->
-                MenuEntry(check(Prefs.libraryFormat == key), label) { Prefs.libraryFormat = key; applySort() }
-            },
-        )
+        activity.showM3Menu(sortButton, colors.dark, Prefs.LibrarySort.entries.map { sort ->
+            MenuEntry(if (Prefs.librarySort == sort) R.drawable.ic_check else null, sort.label) { Prefs.librarySort = sort; applySort() }
+        })
     }
 
     // ---- recentes: capas grandes, roláveis na horizontal ----
@@ -644,12 +651,13 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
         })
 
         addView(card("Dados").apply {
-            addView(tonalButton("Exportar dados") { host.exportData() }, LinearLayout.LayoutParams(-2, -2))
+            addView(tonalButton("Exportar dados") { host.exportData() }, LinearLayout.LayoutParams(-1, -2))
         })
     }
 
+    // cabe na tela: não rola nem "estica". (Só rola se a tela for pequena demais para tudo.)
     override val view: View = ScrollView(activity).noScrollbars().apply {
-        overScrollMode = View.OVER_SCROLL_ALWAYS
+        overScrollMode = View.OVER_SCROLL_NEVER
         isFillViewport = true
         addView(content)
     }

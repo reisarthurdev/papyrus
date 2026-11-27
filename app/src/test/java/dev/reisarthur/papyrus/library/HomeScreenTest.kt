@@ -85,6 +85,28 @@ class HomeScreenTest {
         @Suppress("DEPRECATION") activity.onBackPressed() // fecha a busca
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertTrue(input.text.isEmpty())
+
+        // ordem decrescente por nome: "Uma breve…" antes de "Dom Casmurro" na lista
+        val dir = ArrayList<View>()
+        root.findViewsWithText(dir, "Inverter ordem", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        dir.first().performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        Thread.sleep(400)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        capture(root, "biblioteca-decrescente")
+        assertTrue(!Prefs.sortAscending)
+        dir.first().performClick()
+
+        // diálogo "Adicionar à estante"
+        activity.chooseShelf(dev.reisarthur.papyrus.data.Database.instance.books().first { it.title == "O Cortiço" })
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val dlg = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        val shelfDialog = capture(dlg.window!!.decorView, "estante-dialogo")
+        println(shelfDialog)
+        assertTrue(shelfDialog.contains("Adicionar à estante") && shelfDialog.contains("Filosofia") && shelfDialog.contains("Criar estante"))
+        dlg.dismiss()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
         findText(root, "Configurações").last().let { tap(it.parent as View) }
         shadowOf(android.os.Looper.getMainLooper()).idle()
 

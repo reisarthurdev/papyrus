@@ -306,7 +306,7 @@ class MenuEntry(val icon: Int?, val label: String, val action: () -> Unit)
  * Menu suspenso do Material 3 (surfaceContainer, cantos de 4 dp, itens de 48 dp),
  * aberto alinhado ao canto do botão que o chamou.
  */
-fun Activity.showM3Menu(anchor: View, dark: Boolean, entries: List<MenuEntry>) {
+fun Activity.showM3Menu(anchor: View, dark: Boolean, entries: List<MenuEntry>, width: Int? = null): PopupWindow {
     val colors = AppColors(dark)
     lateinit var popup: PopupWindow
     val list = vertical().apply {
@@ -331,8 +331,8 @@ fun Activity.showM3Menu(anchor: View, dark: Boolean, entries: List<MenuEntry>) {
         list.addView(row, LinearLayout.LayoutParams(-1, -2))
     }
     list.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-    val width = maxOf(list.measuredWidth, dp(200))
-    popup = PopupWindow(list, width, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+    val menuWidth = width ?: maxOf(list.measuredWidth, dp(200))
+    popup = PopupWindow(list, menuWidth, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
         setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         elevation = dpf(3)
         isOutsideTouchable = true
@@ -346,12 +346,13 @@ fun Activity.showM3Menu(anchor: View, dark: Boolean, entries: List<MenuEntry>) {
     revealMenu(list, opensUp, dpf(12))
     if (opensUp) {
         // botão na metade de baixo (barra inferior do leitor): o menu abre para cima
-        val x = (loc[0] + anchor.width - width).coerceAtLeast(dp(8))
+        val x = (loc[0] + anchor.width - menuWidth).coerceAtLeast(dp(8))
         val y = (loc[1] - list.measuredHeight - dp(8)).coerceAtLeast(dp(8))
         popup.showAtLocation(anchor, Gravity.NO_GRAVITY, x, y)
     } else {
-        popup.showAsDropDown(anchor, anchor.width - width, -anchor.height + dp(4))
+        popup.showAsDropDown(anchor, anchor.width - menuWidth, if (width != null) dp(4) else -anchor.height + dp(4))
     }
+    return popup
 }
 
 /**
