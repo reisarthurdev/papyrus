@@ -140,7 +140,13 @@ class BottomSheet(private val activity: Activity, dark: Boolean) {
     private val scroll = ScrollView(activity).noScrollbars().noScrollbars()
     private val box: LinearLayout = activity.vertical().apply { gravity = Gravity.CENTER_HORIZONTAL }
     /** Envolve o painel (para o fade ao trocar o tema) e permite arrastá-lo de qualquer ponto. */
-    private val frame = DragFrame().apply { addView(box, android.widget.FrameLayout.LayoutParams(-1, -2)) }
+    private val frame = DragFrame().apply {
+        addView(box, android.widget.FrameLayout.LayoutParams(-1, -2))
+        // folga transparente acima do painel: ao puxar para cima ele "estica" para dentro dela.
+        // Sem isso o painel crescia além do topo da janela e a borda de cima saía cortada.
+        setPadding(0, activity.dp(STRETCH_ROOM_DP), 0, 0)
+        clipToPadding = false
+    }
 
     init {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -208,6 +214,8 @@ class BottomSheet(private val activity: Activity, dark: Boolean) {
         private var downY = 0f
         private var dragging = false
         private var velocity: android.view.VelocityTracker? = null
+        /** O toque começou na folga acima do painel (conta como "tocar fora": fecha). */
+        private var downOutside = false
 
         override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
             when (e.actionMasked) {
@@ -236,7 +244,11 @@ class BottomSheet(private val activity: Activity, dark: Boolean) {
 
         override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
             when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> return true // área vazia do painel: começa um possível arrasto
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    // área vazia do painel (começa um possível arrasto) ou a folga acima dele
+                    downOutside = e.y < box.top + box.translationY
+                    return true
+                }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     velocity?.addMovement(e)
                     val dy = e.rawY - downY
@@ -259,6 +271,13 @@ class BottomSheet(private val activity: Activity, dark: Boolean) {
                     val vt = velocity
                     vt?.addMovement(e)
                     vt?.computeCurrentVelocity(1000)
+                    if (downOutside && !dragging && e.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                        downOutside = false
+                        vt?.recycle(); velocity = null
+                        dialog.cancel() // toque fora do painel, como antes da folga existir
+                        return true
+                    }
+                    downOutside = false
                     val fling = (vt?.yVelocity ?: 0f) > 1200f && box.translationY > 0f
                     box.pivotY = box.height.toFloat()
                     vt?.recycle()
@@ -280,6 +299,9 @@ class BottomSheet(private val activity: Activity, dark: Boolean) {
         }
     }
 }
+
+/** Altura da folga acima do painel; cobre o "esticão" máximo (3% da altura do painel). */
+private const val STRETCH_ROOM_DP = 32
 
 fun Activity.bottomSheet(dark: Boolean, content: View): BottomSheet = BottomSheet(this, dark).apply { setContent(content) }
 

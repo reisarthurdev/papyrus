@@ -664,7 +664,6 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         }
         alert(isNightMode())
             .setTitle("Renomear livro")
-            .setMessage("O arquivo na pasta também é renomeado.")
             .setView(box)
             .setPositiveButton("Salvar") { _, _ ->
                 val title = titleField.text.toString().trim()
