@@ -31,6 +31,7 @@ import dev.reisarthur.papyrus.ui.MenuEntry
 import dev.reisarthur.papyrus.ui.alert
 import dev.reisarthur.papyrus.ui.AppColors
 import dev.reisarthur.papyrus.ui.appColors
+import dev.reisarthur.papyrus.ui.crossfade
 import dev.reisarthur.papyrus.ui.systemBarIcons
 import dev.reisarthur.papyrus.ui.dp
 import dev.reisarthur.papyrus.ui.dpf
@@ -420,32 +421,31 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         Prefs.appTheme = theme
         val next = appColors
         if (next.dark == colors.dark) return // ex.: "Sistema" com o sistema já no mesmo tema
-        // Uma "foto" da tela antiga cobre tudo; por baixo a tela é remontada inteira com as cores
-        // novas (então tudo muda no mesmo quadro) e a foto some num fade.
+        // mesma transição (e mesma duração) da troca de tema dentro do livro: uma "foto" da tela
+        // antiga cobre tudo, a tela é remontada com as cores novas por baixo (tudo muda no mesmo
+        // quadro) e a foto some num fade
         val decor = window.decorView as FrameLayout
-        val shot = if (decor.width > 0 && decor.height > 0) {
-            android.graphics.Bitmap.createBitmap(decor.width, decor.height, android.graphics.Bitmap.Config.ARGB_8888)
-                .also { decor.draw(android.graphics.Canvas(it)) }
-        } else null
-        colors = next
-        setContent()
-        selectTab(current, animate = false)
-        showStatus(LibraryManager.status)
-        bindAll()
-        if (shot != null) {
-            val cover = ImageView(this).apply { setImageBitmap(shot) }
-            decor.addView(cover, FrameLayout.LayoutParams(-1, -1))
-            cover.animate().alpha(0f).setDuration(320).setInterpolator(android.view.animation.DecelerateInterpolator())
-                .withEndAction { decor.removeView(cover); shot.recycle() }.start()
+        crossfade(decor, decor) {
+            colors = next
+            setContent()
+            selectTab(current, animate = false)
+            showStatus(LibraryManager.status)
+            bindAll()
         }
     }
 
     // ---------------- Exportar ----------------
 
-    override val folderName: String?
+    /**
+     * Caminho "de verdade" da pasta, a partir do id do SAF: "primary:Livros/Ficção" vira
+     * "/storage/emulated/0/Livros/Ficção"; cartão SD ("1A2B-3C4D:Livros") vira "/storage/1A2B-3C4D/Livros".
+     */
+    override val folderPath: String?
         get() = Prefs.libraryTreeUri?.let { uri ->
-            runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(uri)) }.getOrNull()
-                ?.substringAfter(':')?.ifEmpty { "Armazenamento interno" }
+            val id = runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(uri)) }.getOrNull() ?: return@let null
+            val volume = id.substringBefore(':')
+            val root = if (volume == "primary") "/storage/emulated/0" else "/storage/$volume"
+            "$root/${id.substringAfter(':', "")}".trimEnd('/')
         }
 
     override fun exportData() {

@@ -62,8 +62,8 @@ interface HomeHost {
     fun shelfMenu(anchor: View, shelf: Shelf)
     fun rescan()
     fun pickFolder()
-    /** Nome da pasta escolhida (para mostrar nas Configurações); null = nenhuma. */
-    val folderName: String?
+    /** Caminho da pasta escolhida (para mostrar nas Configurações); null = nenhuma. */
+    val folderPath: String?
     fun changeAppTheme(theme: Prefs.AppTheme)
     fun exportData()
 }
@@ -240,38 +240,29 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
             h.title.text = book.title
             h.percent.text = percentLabel(book.progress)
             card.setOnClickListener { host.openBook(book) }
-            h.play.setOnClickListener { host.openBook(book) }
             card.setOnLongClickListener { host.bookOptions(book); true }
         }
     }
 
-    private class RecentHolder(val cover: ImageView, val title: TextView, val percent: TextView, val play: View)
+    private class RecentHolder(val cover: ImageView, val title: TextView, val percent: TextView)
 
     /** "11.1%": uma casa decimal, para o progresso andar visivelmente mesmo em livros longos. */
     private fun percentLabel(progress: Float) =
         String.format(java.util.Locale.US, "%.1f%%", (progress * 100).coerceIn(0f, 100f))
 
     /**
-     * Cartão de "Continuar lendo": capa grande com o progresso numa pílula azul no canto de cima
-     * e um botão de play no canto de baixo (como no Play Livros). As cores são fixas porque ficam
-     * sobre a capa, não sobre o fundo do app: funcionam no tema claro e no escuro.
+     * Cartão de "Continuar lendo": capa grande com o progresso numa pílula no canto de cima, na
+     * cor principal do tema do app.
      */
     private fun recentCard(): View = activity.vertical().apply {
         val w = activity.dp(132)
         setPadding(activity.dp(4), activity.dp(4), activity.dp(4), activity.dp(8))
         ripple(colors.stateLayer(colors.onSurface), mask = roundRect(Color.WHITE, activity.dpf(16)))
         val cover = host.covers.newView(activity.dpf(12), colors.surfaceContainerHighest)
-        val percent = activity.text("", 13f, Color.WHITE).apply {
+        val percent = activity.text("", 13f, colors.onPrimary).apply {
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            background = roundRect(BADGE, activity.dpf(10))
+            background = roundRect(colors.primary, activity.dpf(10))
             setPadding(activity.dp(8), activity.dp(3), activity.dp(8), activity.dp(3))
-        }
-        val play = ImageView(activity).apply {
-            setImageResource(R.drawable.ic_play_arrow)
-            setColorFilter(PLAY_ICON)
-            setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
-            ripple(0x33000000, roundRect(PLAY_BG, activity.dpf(10)))
-            contentDescription = "Continuar lendo"
         }
         val frame = FrameLayout(activity).apply {
             elevation = activity.dpf(2)
@@ -285,9 +276,6 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
             addView(percent, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
                 setMargins(activity.dp(6), activity.dp(6), 0, 0)
             })
-            addView(play, FrameLayout.LayoutParams(activity.dp(36), activity.dp(36), Gravity.BOTTOM or Gravity.END).apply {
-                setMargins(0, 0, activity.dp(6), activity.dp(6))
-            })
         }
         addView(frame, LinearLayout.LayoutParams(w, w * 3 / 2))
         val title = activity.text("", 15f, colors.onSurface).apply {
@@ -296,7 +284,7 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
             setPadding(0, activity.dp(10), 0, 0)
         }
         addView(title, LinearLayout.LayoutParams(w, -2))
-        tag = RecentHolder(cover, title, percent, play)
+        tag = RecentHolder(cover, title, percent)
         layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = activity.dp(8) }
     }
 
@@ -383,9 +371,6 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
     private companion object {
         const val RECENT = 10
         val ACCENTS = Regex("\\p{Mn}+")
-        const val BADGE = 0xE6355CA8.toInt()     // azul da pílula de progresso
-        const val PLAY_BG = 0xEBE6ECF6.toInt()   // fundo claro do play
-        const val PLAY_ICON = 0xFF1E3566.toInt() // triângulo azul-escuro
     }
 }
 
@@ -628,23 +613,33 @@ class NotesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
 class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
-    private val folderRow = row(R.drawable.ic_folder, "Pasta de livros", "") { host.pickFolder() }
+    private val folderPath = activity.text("", 16f, colors.onSurface)
+    private val bookCount = activity.text("", 14f, colors.onSurfaceVariant)
 
     private val content = activity.vertical().apply {
-        setPadding(0, activity.dp(4), 0, activity.dp(24))
-        addView(sectionTitle("Biblioteca"))
-        addView(folderRow)
-        addView(row(R.drawable.ic_refresh, "Atualizar biblioteca", "Procura livros novos ou alterados na pasta") { host.rescan() })
+        setPadding(activity.dp(16), activity.dp(4), activity.dp(16), activity.dp(24))
 
-        addView(sectionTitle("Aparência"))
-        addView(row(R.drawable.ic_palette, "Tema do app", "O tema de cada livro é escolhido dentro do leitor", null))
-        val themes = listOf(Prefs.AppTheme.LIGHT, Prefs.AppTheme.DARK, Prefs.AppTheme.SYSTEM)
-        addView(activity.segmented(colors.dark, listOf("Claro", "Escuro", "Sistema"), themes.indexOf(Prefs.appTheme)) {
-            host.changeAppTheme(themes[it])
-        }, LinearLayout.LayoutParams(-1, -2).apply { setMargins(activity.dp(20), activity.dp(4), activity.dp(20), activity.dp(8)) })
+        addView(card("Aparência").apply {
+            val themes = listOf(Prefs.AppTheme.SYSTEM, Prefs.AppTheme.LIGHT, Prefs.AppTheme.DARK)
+            addView(activity.segmented(colors.dark, listOf("Sistema", "Claro", "Escuro"), themes.indexOf(Prefs.appTheme), heightDp = 52) {
+                // deixa a animação do botão terminar antes de a tela inteira trocar de cor
+                view.postDelayed({ host.changeAppTheme(themes[it]) }, 220)
+            })
+        })
 
-        addView(sectionTitle("Dados"))
-        addView(row(R.drawable.ic_export, "Exportar dados", "Notas, marcadores, estantes, progresso e preferências em um arquivo .json") { host.exportData() })
+        addView(card("Biblioteca").apply {
+            addView(outlinedField("Pasta de livros", folderPath) { host.pickFolder() })
+            addView(tonalButton("Atualizar biblioteca") { host.rescan() },
+                LinearLayout.LayoutParams(-2, -2).apply { topMargin = activity.dp(16) })
+            addView(bookCount.apply { setPadding(0, activity.dp(14), 0, 0) })
+        })
+
+        addView(card("Dados").apply {
+            addView(activity.text("Notas, destaques, marcadores, estantes, progresso e preferências em um arquivo .json.",
+                14f, colors.onSurfaceVariant))
+            addView(tonalButton("Exportar dados") { host.exportData() },
+                LinearLayout.LayoutParams(-2, -2).apply { topMargin = activity.dp(16) })
+        })
     }
 
     override val view: View = ScrollView(activity).noScrollbars().apply {
@@ -654,29 +649,49 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
     }
 
     override fun bind(data: HomeData) {
-        folderRow.findViewWithTag<TextView>("sub").text = host.folderName ?: "Nenhuma pasta escolhida"
+        folderPath.text = host.folderPath ?: "Nenhuma pasta escolhida. Toque para escolher."
+        val n = data.books.size
+        bookCount.text = when (n) { 0 -> "Nenhum livro nessa pasta"; 1 -> "1 livro nessa pasta"; else -> "$n livros nessa pasta" }
     }
 
-    private fun sectionTitle(label: String) = activity.text(label, 14f, colors.primary).apply {
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
-        setPadding(activity.dp(20), activity.dp(20), activity.dp(20), activity.dp(4))
+    /** Bloco arredondado com o título da seção no topo, como nas configurações do Material 3. */
+    private fun card(title: String) = activity.vertical().apply {
+        background = roundRect(colors.surfaceContainer, activity.dpf(24))
+        setPadding(activity.dp(20), activity.dp(20), activity.dp(20), activity.dp(20))
+        addView(activity.text(title, 18f, colors.primary).apply {
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(0, 0, 0, activity.dp(16))
+        })
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(12) }
     }
 
-    /** Linha de configuração: ícone, título e descrição. Sem [onClick] vira só um rótulo. */
-    private fun row(icon: Int, title: String, subtitle: String, onClick: (() -> Unit)?) = activity.horizontal().apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(activity.dp(20), activity.dp(14), activity.dp(20), activity.dp(14))
-        addView(ImageView(activity).apply {
-            setImageResource(icon)
-            setColorFilter(colors.onSurfaceVariant)
-        }, LinearLayout.LayoutParams(activity.dp(24), activity.dp(24)).apply { marginEnd = activity.dp(20) })
-        addView(activity.vertical().apply {
-            addView(activity.text(title, 16f, colors.onSurface))
-            addView(activity.text(subtitle, 14f, colors.onSurfaceVariant).apply { tag = "sub" })
-        }, weight())
-        if (onClick != null) {
-            ripple(colors.stateLayer(colors.onSurface))
+    /**
+     * Campo com contorno e rótulo "cortando" a borda de cima (estilo outlined do M3). Só mostra o
+     * caminho; tocar nele abre o seletor de pasta.
+     */
+    private fun outlinedField(label: String, value: TextView, onClick: () -> Unit) = FrameLayout(activity).apply {
+        val box = FrameLayout(activity).apply {
+            ripple(colors.stateLayer(colors.onSurface), roundRect(Color.TRANSPARENT, activity.dpf(6), colors.outline, activity.dp(1)),
+                roundRect(Color.WHITE, activity.dpf(6)))
+            setPadding(activity.dp(16), activity.dp(18), activity.dp(16), activity.dp(18))
+            addView(value)
             setOnClickListener { onClick() }
+            contentDescription = "$label. Toque para trocar."
         }
+        addView(box, FrameLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(8) })
+        // o fundo do rótulo é a cor do cartão: "apaga" o pedaço da borda atrás dele
+        addView(activity.text(label, 12.5f, colors.onSurfaceVariant).apply {
+            setBackgroundColor(colors.surfaceContainer)
+            setPadding(activity.dp(4), 0, activity.dp(4), 0)
+        }, FrameLayout.LayoutParams(-2, activity.dp(16), Gravity.TOP or Gravity.START).apply { marginStart = activity.dp(12) })
+    }
+
+    /** Botão "tonal" do M3: pílula em secondaryContainer. */
+    private fun tonalButton(label: String, onClick: () -> Unit) = activity.text(label, 15f, colors.onSecondaryContainer).apply {
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        gravity = Gravity.CENTER
+        setPadding(activity.dp(24), activity.dp(14), activity.dp(24), activity.dp(14))
+        ripple(colors.stateLayer(colors.onSecondaryContainer), roundRect(colors.secondaryContainer, activity.dpf(28)))
+        setOnClickListener { onClick() }
     }
 }

@@ -1,5 +1,6 @@
 package dev.reisarthur.papyrus.ui
 
+import dev.reisarthur.papyrus.R
 import android.app.Activity
 import android.app.Dialog
 import android.content.DialogInterface
@@ -352,38 +353,95 @@ fun Activity.showM3Menu(anchor: View, dark: Boolean, entries: List<MenuEntry>) {
     }
 }
 
-/** Botões segmentados do M3: o escolhido fica em secondaryContainer com um "✓". */
-fun Activity.segmented(dark: Boolean, options: List<String>, selected: Int, onPick: (Int) -> Unit): LinearLayout {
+/**
+ * Botões segmentados do M3: o escolhido fica em secondaryContainer com um ✓. Ao trocar, a cor do
+ * fundo e do texto passa suavemente de um botão para o outro e o ✓ aparece com um fade.
+ */
+fun Activity.segmented(
+    dark: Boolean,
+    options: List<String>,
+    selected: Int,
+    heightDp: Int = 40,
+    onPick: (Int) -> Unit,
+): LinearLayout {
     val colors = AppColors(dark)
     val row = horizontal()
     val views = ArrayList<TextView>()
-    fun paint(sel: Int) = views.forEachIndexed { i, v ->
-        val on = i == sel
-        v.text = if (on) "✓ ${options[i]}" else options[i]
-        v.setTextColor(if (on) colors.onSecondaryContainer else colors.onSurface)
-        val r = dpf(20)
+    val fills = ArrayList<android.graphics.drawable.GradientDrawable>()
+    val argb = android.animation.ArgbEvaluator()
+    var current = selected
+
+    fun check() = getDrawable(R.drawable.ic_check)!!.mutate().apply {
+        setTint(colors.onSecondaryContainer)
+        setBounds(0, 0, dp(18), dp(18))
+    }
+
+    /** Liga/desliga o botão [i]; [t] vai de 0 (desligado) a 1 (ligado). */
+    fun state(i: Int, t: Float) {
+        fills[i].setColor(argb.evaluate(t, Color.TRANSPARENT, colors.secondaryContainer) as Int)
+        views[i].setTextColor(argb.evaluate(t, colors.onSurface, colors.onSecondaryContainer) as Int)
+        views[i].compoundDrawables[0]?.alpha = (t * 255).toInt()
+    }
+
+    fun select(sel: Int, animate: Boolean) {
+        val old = current
+        current = sel
+        views[sel].setCompoundDrawablesRelative(check(), null, null, null)
+        if (!animate || old == sel) {
+            views.indices.forEach { if (it != sel) views[it].setCompoundDrawablesRelative(null, null, null, null); state(it, if (it == sel) 1f else 0f) }
+            return
+        }
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 220
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener { a ->
+                val t = a.animatedValue as Float
+                state(sel, t)
+                state(old, 1f - t)
+            }
+            doOnEnd { if (current != old) views[old].setCompoundDrawablesRelative(null, null, null, null) }
+            start()
+        }
+        // o botão tocado "afunda" e volta, como um aperto
+        views[sel].animate().cancel()
+        views[sel].scaleX = 0.94f; views[sel].scaleY = 0.94f
+        views[sel].animate().scaleX(1f).scaleY(1f).setDuration(260)
+            .setInterpolator(android.view.animation.OvershootInterpolator(2.5f)).start()
+    }
+
+    val r = dpf(heightDp / 2f)
+    options.forEachIndexed { i, label ->
         val radii = when {
             options.size == 1 -> floatArrayOf(r, r, r, r, r, r, r, r)
             i == 0 -> floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
             i == options.lastIndex -> floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
             else -> FloatArray(8)
         }
-        v.background = roundRect(if (on) colors.secondaryContainer else Color.TRANSPARENT, 0f, colors.outline, dp(1)).apply { cornerRadii = radii }
-    }
-    options.forEachIndexed { i, label ->
-        val v = text(label, 13.5f, colors.onSurface).apply {
+        val fill = roundRect(Color.TRANSPARENT, 0f, colors.outline, dp(1)).apply { cornerRadii = radii }
+        val v = text(label, if (heightDp >= 48) 15f else 13.5f, colors.onSurface).apply {
             gravity = Gravity.CENTER
             maxLines = 1
-            setPadding(dp(4), 0, dp(4), 0)
-            minHeight = dp(40)
-            setOnClickListener { paint(i); onPick(i) }
+            compoundDrawablePadding = dp(8)
+            setPadding(dp(8), 0, dp(8), 0)
+            background = fill
+            setOnClickListener {
+                if (i == current) return@setOnClickListener
+                select(i, animate = true)
+                onPick(i)
+            }
         }
         views += v
-        row.addView(v, LinearLayout.LayoutParams(0, dp(40), 1f).apply { if (i > 0) marginStart = -dp(1) })
+        fills += fill
+        row.addView(v, LinearLayout.LayoutParams(0, dp(heightDp), 1f).apply { if (i > 0) marginStart = -dp(1) })
     }
-    paint(selected)
+    select(selected, animate = false)
     return row
 }
+
+private inline fun android.animation.Animator.doOnEnd(crossinline action: () -> Unit) =
+    addListener(object : android.animation.AnimatorListenerAdapter() {
+        override fun onAnimationEnd(animation: android.animation.Animator) = action()
+    })
 
 /** Pinta SeekBar e Switch com as cores primárias do tema. */
 fun SeekBar.tintM3(colors: AppColors) {

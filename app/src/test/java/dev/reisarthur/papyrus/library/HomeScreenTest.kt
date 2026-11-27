@@ -95,7 +95,7 @@ class HomeScreenTest {
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertTrue("tema não mudou", !activity.colors.dark)
         val light = capture(activity.window.decorView, "configuracoes-claro")
-        assertTrue(light.contains("Tema do app"))
+        assertTrue(light.contains("Aparência"))
         findText(activity.window.decorView, "Biblioteca").last().let { tap(it.parent as View) }
         shadowOf(android.os.Looper.getMainLooper()).idle()
         Thread.sleep(300)
@@ -127,7 +127,7 @@ class HomeScreenTest {
         assertTrue(texts[0].contains("Continuar lendo") && texts[0].contains("Dom Casmurro") && texts[0].contains("Todos os livros") && texts[0].contains("7.0%"))
         assertTrue(texts[1].contains("Filosofia") && texts[1].contains("Nova estante") && !texts[1].contains("Sem estante"))
         assertTrue(texts[2].contains("Sócrates perguntava") && texts[2].contains("Uma breve história da filosofia"))
-        assertTrue(texts[3].contains("Tema do app") && texts[3].contains("Exportar dados") && texts[3].contains("Pasta de livros"))
+        assertTrue(texts[3].contains("Aparência") && texts[3].contains("Atualizar biblioteca") && texts[3].contains("Exportar dados") && texts[3].contains("Pasta de livros"))
     }
 
     /** Mede, desenha (salva PNG se PAPYRUS_DEBUG_DIR existir) e devolve os textos visíveis. */
