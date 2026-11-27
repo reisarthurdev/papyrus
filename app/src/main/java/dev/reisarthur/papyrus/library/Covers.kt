@@ -36,13 +36,34 @@ class Covers(private val activity: Activity) {
     }
 
     /** ImageView de capa com cantos arredondados de [radius] px e fundo enquanto carrega. */
-    fun newView(radius: Float, placeholder: Int): ImageView = ImageView(activity).apply {
+    fun newView(radius: Float, placeholder: Int): ImageView = RoundedCover(activity, radius).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
         background = roundRect(placeholder, radius)
-        clipToOutline = true
+        // o contorno arredondado continua servindo para a sombra (elevation)
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) =
                 outline.setRoundRect(0, 0, view.width, view.height, radius)
+        }
+    }
+
+    /**
+     * Capa com cantos arredondados desenhados pela própria view (um retângulo arredondado
+     * "pintado" com a imagem). Antes o arredondamento vinha do clipToOutline, que só existe no
+     * desenho por GPU: numa "foto" da linha (a animação de reordenar) os cantos saíam quadrados.
+     */
+    private class RoundedCover(context: android.content.Context, private val radius: Float) : ImageView(context) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+        private var shaderOf: Bitmap? = null
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            val bmp = (drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return super.onDraw(canvas)
+            if (shaderOf !== bmp) {
+                paint.shader = android.graphics.BitmapShader(bmp, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+                shaderOf = bmp
+            }
+            // imageMatrix já tem o "center crop" calculado pela ImageView
+            paint.shader.setLocalMatrix(imageMatrix)
+            canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, paint)
         }
     }
 

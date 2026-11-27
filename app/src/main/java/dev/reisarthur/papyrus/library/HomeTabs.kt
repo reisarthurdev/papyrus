@@ -311,10 +311,12 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
     private class ReorderLayer(private val rows: List<MovingRow>, private val left: Int, private val clipTop: Int) :
         android.graphics.drawable.Drawable() {
         var t = 0f
+        // filtro: a foto parada em meio pixel não fica serrilhada
+        private val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
         override fun draw(canvas: android.graphics.Canvas) {
             canvas.save()
             canvas.clipRect(0, clipTop, bounds.width(), bounds.height())
-            for (r in rows) canvas.drawBitmap(r.shot, left.toFloat(), r.from + (r.to - r.from) * t, null)
+            for (r in rows) canvas.drawBitmap(r.shot, left.toFloat(), r.from + (r.to - r.from) * t, paint)
             canvas.restore()
         }
         override fun setAlpha(alpha: Int) = Unit
