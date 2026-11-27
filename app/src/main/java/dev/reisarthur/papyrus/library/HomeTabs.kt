@@ -433,9 +433,10 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
             h.author.text = when (book.status) {
                 BookStatus.IMPORTING -> "Importando…"
                 BookStatus.FAILED -> "Erro ao importar"
-                // "autor • tipo do arquivo" (só o tipo quando o livro não informa o autor)
-                else -> listOf(book.author, book.format.name).filter { it.isNotBlank() }.joinToString(" • ")
+                else -> book.author
             }
+            // sem autor (e sem aviso de importação), a linha some e o título fica sozinho
+            h.author.visibility = if (h.author.text.isBlank()) View.GONE else View.VISIBLE
             val started = book.lastOpened > 0L && book.status == BookStatus.READY
             h.progress.visibility = if (started) View.VISIBLE else View.GONE
             h.percent.visibility = h.progress.visibility

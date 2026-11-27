@@ -425,13 +425,25 @@ class ReaderActivity : Activity(),
         val loc = c.charAt(curl.currentPage, curl.toPageX(x), curl.toPageY(y)) ?: return
         val text = c.sectionText(loc.section)
         val word = TextUtil.wordAt(text, loc.offset)
+        // dentro de uma palavra, a alça pula para a ponta dela; em pontuação (".", ",", ")"…) fica
+        // no próprio caractere. Antes o wordAt devolvia a palavra vizinha e o ponto nunca entrava.
+        val inWord = word?.takeIf { loc.offset in it }
+        val punctuation = inWord == null && text.getOrNull(loc.offset)?.isWhitespace() == false
         popup?.dismiss()
         if (isStart) {
-            val start = Locator(loc.section, word?.first ?: loc.offset)
+            val start = Locator(loc.section, when {
+                inWord != null -> inWord.first
+                punctuation -> loc.offset
+                else -> word?.first ?: loc.offset
+            })
             val end = selEnd ?: return
             if (start < end) selStart = start
         } else {
-            val end = Locator(loc.section, (word?.last ?: loc.offset) + 1)
+            val end = Locator(loc.section, when {
+                inWord != null -> inWord.last + 1
+                punctuation -> loc.offset + 1
+                else -> (word?.last ?: loc.offset) + 1
+            })
             val start = selStart ?: return
             if (end > start) selEnd = end
         }
