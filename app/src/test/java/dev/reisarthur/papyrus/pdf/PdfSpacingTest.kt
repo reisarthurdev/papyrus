@@ -49,6 +49,10 @@ class PdfSpacingTest {
                 // (justificação) e as palavras de verdade a ~0,55 "em": os pedaços se juntam
                 cs.newLineAtOffset(0f, -20f)
                 cs.showTextWithPositioning(arrayOf<Any>("pre", -200f, "ce", -200f, "dem", -550f, "o", -550f, "quatro."))
+                // linha 4: "espaço" escrito no PDF nos pontos de hifenização, mas sem largura (o
+                // ajuste +278 desfaz o avanço do espaço): não é espaço de verdade
+                cs.newLineAtOffset(0f, -20f)
+                cs.showTextWithPositioning(arrayOf<Any>("ex", " ", 278f, "em", " ", 278f, "plo final."))
                 cs.endText()
             }
             doc.save(pdf)
@@ -60,6 +64,7 @@ class PdfSpacingTest {
         assertTrue(text, text.contains("constituem algarismos."))
         assertTrue(text, text.contains("algarismos significativos."))
         assertTrue(text, text.contains("precedem o quatro."))
+        assertTrue(text, text.contains("exemplo final."))
     }
 
     @Test

@@ -70,20 +70,31 @@ class ContentsPanel(
         val tabs = activity.horizontal().apply { setPadding(activity.dp(12), 0, activity.dp(12), activity.dp(8)) }
         val labels = listOf("Sumário", "Marcadores (${bookmarks.size})", "Notas (${annotations.size})")
         tabViews = labels.mapIndexed { i, label ->
-            activity.text(label, 14f, colors.text, bold = true).apply {
+            // a pílula fica atrás do texto, separada, para poder crescer e encolher sozinha
+            val pill = View(activity).apply {
+                background = roundRect(colors.secondaryContainer, activity.dpf(20))
+                alpha = 0f
+            }
+            val text = activity.text(label, 14f, colors.onSurfaceVariant, bold = true).apply {
                 gravity = Gravity.CENTER
                 setPadding(activity.dp(8), activity.dp(10), activity.dp(8), activity.dp(10))
+            }
+            pills += pill
+            tabs.addView(android.widget.FrameLayout(activity).apply {
+                addView(pill, android.widget.FrameLayout.LayoutParams(-1, -1))
+                addView(text, android.widget.FrameLayout.LayoutParams(-1, -2))
                 setOnClickListener { pager.select(i, animate = true); highlight(i) }
-            }.also { tabs.addView(it, weight().apply { marginEnd = activity.dp(6) }) }
+            }, weight().apply { marginEnd = activity.dp(6) })
+            text
         }
         root.addView(tabs, matchWrap())
 
         // as três listas lado a lado: dá para trocar deslizando o dedo, como na tela inicial
         pager.addPage(page(0, Adapter(toc.size) { pos, row -> bindToc(toc[pos], row) }, "Este livro não tem sumário."))
         pager.addPage(page(1, Adapter(bookmarks.size) { pos, row -> bindBookmark(bookmarks[pos], row) },
-            "Nenhum marcador ainda.\nToque no ícone de marcador no topo para marcar a página."))
+            "Nenhum marcador ainda."))
         pager.addPage(page(2, Adapter(annotations.size) { pos, row -> bindAnnotation(annotations[pos], row) },
-            "Nenhuma nota ainda.\nToque e segure numa palavra para destacar ou anotar."))
+            "Nenhuma nota ainda."))
         pager.onPageSelected = { highlight(it) }
         root.addView(pager, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
@@ -93,12 +104,45 @@ class ContentsPanel(
         dialog.show()
     }
 
+    private val pills = ArrayList<View>()
+    private var highlighted = -1
+
+    /**
+     * Troca a aba marcada: a pílula da nova cresce a partir do centro e a da antiga encolhe e
+     * some (como na barra de baixo da tela inicial); as cores dos textos passam suavemente.
+     */
     private fun highlight(i: Int) {
+        if (i == highlighted) return
+        val old = highlighted
+        highlighted = i
+        val animate = old >= 0
+        pills.forEachIndexed { k, pill ->
+            pill.animate().cancel()
+            when {
+                k == i && animate -> {
+                    pill.scaleX = 0.6f; pill.alpha = 0f
+                    pill.animate().scaleX(1f).alpha(1f).setDuration(220)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+                }
+                k == old -> pill.animate().scaleX(0.6f).alpha(0f).setDuration(180)
+                    .setInterpolator(android.view.animation.AccelerateInterpolator()).start()
+                else -> { pill.scaleX = 1f; pill.alpha = if (k == i) 1f else 0f }
+            }
+        }
         tabViews.forEachIndexed { k, v ->
-            v.setTextColor(if (k == i) colors.onSecondaryContainer else colors.onSurfaceVariant)
-            v.background = if (k == i) roundRect(colors.secondaryContainer, activity.dpf(20)) else null
+            val to = if (k == i) colors.onSecondaryContainer else colors.onSurfaceVariant
+            if (!animate || (k != i && k != old)) { v.setTextColor(to); return@forEachIndexed }
+            val from = v.currentTextColor
+            android.animation.ValueAnimator.ofArgb(from, to).apply {
+                duration = 200
+                addUpdateListener { v.setTextColor(it.animatedValue as Int) }
+                start()
+            }
         }
     }
+
+    /** "Tópicos 1 - 301a400" vira "Tópicos 1 - 301 a 400" (faixas de páginas coladas no título). */
+    private fun tocTitle(title: String) = title.replace(PAGE_RANGE, " a ")
 
     /**
      * Uma aba: a lista e, quando vazia, o aviso. Os dois "esticam" ao puxar para cima e para baixo
@@ -171,7 +215,7 @@ class ContentsPanel(
         r.root.setPadding(activity.dp(20 + 18 * e.level.coerceAtMost(4)), activity.dp(14), activity.dp(20), activity.dp(14))
         val page = content.pageOf(e.at)
         val isCurrent = page <= currentPage && toc.none { it !== e && content.pageOf(it.at) in (page + 1)..currentPage }
-        r.title.text = e.title
+        r.title.text = tocTitle(e.title)
         r.title.setTextColor(if (isCurrent) colors.accent else colors.text)
         r.sub.visibility = View.GONE
         r.page.text = "${page + 1}"
@@ -206,5 +250,9 @@ class ContentsPanel(
             bind(position, row)
             return row.root
         }
+    }
+
+    private companion object {
+        val PAGE_RANGE = Regex("(?<=\\d)\\s*a\\s*(?=\\d)")
     }
 }

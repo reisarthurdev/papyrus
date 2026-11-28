@@ -16,7 +16,7 @@ object TextUtil {
      * vira "medida") e troca quebras de linha e espaços repetidos por um espaço só.
      */
     fun cleanQuote(text: String): String =
-        text.replace(HYPHEN_BREAK, "").replace(HYPHEN_KEEP, "-").replace(SPACES, " ").trim()
+        text.replace("\u00AD", "").replace(HYPHEN_BREAK, "").replace(HYPHEN_KEEP, "-").replace(SPACES, " ").trim()
 
     /**
      * Remove acentos e passa para minúsculas SEM mudar o tamanho da string,

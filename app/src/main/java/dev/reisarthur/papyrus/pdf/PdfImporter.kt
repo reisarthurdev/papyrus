@@ -33,7 +33,7 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
 
     companion object {
         /** Muda quando o formato dos dados do PDF muda; livros sem ela são reimportados uma vez. */
-        const val FORMAT_MARKER = "pdf.v4" // v4: espaços falsos decididos por linha (ver resolveLine)
+        const val FORMAT_MARKER = "pdf.v5" // v5: espaços do próprio PDF também passam por resolveLine
         /**
          * Livros importados sem texto antes da extração ficar mais tolerante a falhas não têm esta
          * marca: são reimportados uma vez para tentar recuperar a seleção, as notas e a busca.
@@ -186,8 +186,12 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
         private var pendingSpace = false
         /** Borda direita da última letra (NaN no começo da linha). */
         private var prevRight = Float.NaN
-        /** Espaços provisórios da linha atual: posição no texto e a distância (em "em") que os gerou. */
-        private val lineSpaces = ArrayList<Pair<Int, Float>>()
+        /** Espaço provisório da linha: posição no texto, distância até a próxima letra (em "em") e
+         *  se veio escrito no PDF (true) ou foi deduzido pelo pdfbox (false). */
+        private class LineSpace(val index: Int, val gap: Float, val written: Boolean)
+        private val lineSpaces = ArrayList<LineSpace>()
+        /** O espaço pendente veio escrito no PDF. */
+        private var pendingWritten = false
         /** Distâncias entre letras vizinhas da linha atual (em "em"): o espaçamento normal das letras. */
         private val letterGaps = ArrayList<Float>()
 
@@ -205,7 +209,7 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
             cropLeft = box.lowerLeftX
             cropTop = box.upperRightY
             images = if (page.rotation % 360 == 0) ArrayList() else null
-            pendingSpace = false; prevRight = Float.NaN; lineSpaces.clear(); letterGaps.clear()
+            pendingSpace = false; pendingWritten = false; prevRight = Float.NaN; lineSpaces.clear(); letterGaps.clear()
             super.startPage(page)
         }
 
@@ -243,8 +247,15 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
 
         override fun writeString(text: String, textPositions: MutableList<TextPosition>) {
             for (p in textPositions) {
-                val unicode = p.unicode ?: continue
+                val unicode = (p.unicode ?: continue).replace("\u00AD", "") // hífen opcional: invisível
                 if (unicode.isEmpty()) continue
+                // Espaço que vem escrito no próprio PDF: alguns livros marcam os pontos de
+                // hifenização das palavras com um "espaço" sem largura ("cons ti tuem"). Ele entra
+                // como espaço provisório, e o fim da linha decide pela distância real entre as letras.
+                if (unicode.isBlank()) {
+                    if (sb.isNotEmpty() && sb.last() != '\n') { pendingSpace = true; pendingWritten = true }
+                    continue
+                }
                 val h = p.heightDir.coerceAtLeast(1f)
                 val left = p.xDirAdj
                 val bottom = p.yDirAdj + h * 0.25f
@@ -255,7 +266,8 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
                     pendingSpace = false
                     addAfterLast(' ')
                     // decidido no fim da linha, comparando com os outros espaços dela
-                    if (!prevRight.isNaN()) lineSpaces += (sb.length - 1) to (left - prevRight) / em
+                    if (!prevRight.isNaN()) lineSpaces += LineSpace(sb.length - 1, (left - prevRight) / em, pendingWritten)
+                    pendingWritten = false
                 } else if (!prevRight.isNaN()) {
                     val gap = (left - prevRight) / em
                     if (gap > -0.5f && gap < 1f) letterGaps += gap
@@ -270,7 +282,8 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
 
         override fun writeWordSeparator() { if (sb.isNotEmpty()) pendingSpace = true }
         override fun writeLineSeparator() {
-            pendingSpace = false // espaço logo antes da quebra de linha não serve para nada
+            pendingSpace = false
+            pendingWritten = false // espaço logo antes da quebra de linha não serve para nada
             resolveLine()
             prevRight = Float.NaN
             addAfterLast('\n')
@@ -283,13 +296,15 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
          * Um espaço é falso quando:
          * - as letras se encostam ou quase (menos de 0,12 "em" além do espaçamento normal delas);
          * - ou a linha tem dois grupos claros de distâncias (as pequenas e as de palavra, pelo
-         *   menos o dobro): as pequenas eram só letras mais afastadas.
+         *   menos o dobro): as pequenas eram só letras mais afastadas. Esta segunda regra vale só
+         *   para os espaços deduzidos pelo pdfbox; os escritos no PDF só saem pela primeira.
          */
         private fun resolveLine() {
             if (lineSpaces.isEmpty()) { letterGaps.clear(); return }
             val letter = letterGaps.sorted().let { if (it.isEmpty()) 0f else it[it.size / 2] }.coerceAtLeast(0f)
             var cut = letter + 0.12f
-            val words = lineSpaces.map { it.second }.filter { it in 0f..1f }.sorted()
+            val touching = letter + 0.12f
+            val words = lineSpaces.filter { !it.written }.map { it.gap }.filter { it in 0f..1f }.sorted()
             var best = 1f
             var at = -1
             for (k in 0 until words.size - 1) {
@@ -298,8 +313,9 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
             }
             if (at >= 0 && best >= 2f && words[at] < 0.3f) cut = maxOf(cut, (words[at] + words[at + 1]) / 2)
             // remove de trás para frente: os índices dos anteriores não mudam
-            for ((index, gap) in lineSpaces.asReversed()) {
-                if (gap < cut && gap > -2f) deleteAt(index) // (salto grande para trás = outra coluna: fica)
+            for (s in lineSpaces.asReversed()) {
+                val limit = if (s.written) touching else cut
+                if (s.gap < limit && s.gap > -2f) deleteAt(s.index) // (salto grande para trás = outra coluna: fica)
             }
             lineSpaces.clear()
             letterGaps.clear()
