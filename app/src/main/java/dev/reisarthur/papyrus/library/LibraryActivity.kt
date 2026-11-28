@@ -255,7 +255,10 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
     // ---------------- Barra de navegação (abas) ----------------
 
-    private class NavItem(val pill: View, val icon: ImageView, val label: TextView)
+    private class NavItem(val pill: View, val icon: ImageView, val label: TextView) {
+        /** Cor atual do ícone (o ImageView não devolve o filtro aplicado; a animação parte dela). */
+        var iconColor = 0
+    }
     private val navItems = ArrayList<NavItem>()
 
     /**
@@ -346,14 +349,21 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
                 item.pill.alpha = 0f
                 item.pill.animate().scaleX(1f).alpha(1f).setDuration(220)
                     .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            } else if (!active && changed && i == old) {
+                // a pílula da aba que saiu encolhe de volta para o centro e some
+                item.pill.animate().cancel()
+                item.pill.animate().scaleX(0.4f).alpha(0f).setDuration(180)
+                    .setInterpolator(android.view.animation.AccelerateInterpolator()).start()
             } else if (!active) {
                 item.pill.animate().cancel()
                 item.pill.alpha = 0f
             } else {
                 item.pill.alpha = 1f
             }
-            item.icon.setColorFilter(if (active) colors.onSecondaryContainer else colors.onSurfaceVariant)
-            item.label.setTextColor(if (active) colors.onSurface else colors.onSurfaceVariant)
+            val iconColor = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant
+            val labelColor = if (active) colors.onSurface else colors.onSurfaceVariant
+            if (changed && (i == old || active)) fadeColors(item, iconColor, labelColor)
+            else { item.iconColor = iconColor; item.icon.setColorFilter(iconColor); item.label.setTextColor(labelColor) }
             item.label.typeface = if (active) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
         }
         updateEmptyState()
@@ -486,6 +496,23 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         incoming.animate().translationX(0f).setDuration(TITLE_MS).setInterpolator(EMPHASIZED).start()
         title = incoming
         spareTitle = outgoing
+    }
+
+    /** Ícone e texto de um botão da barra de baixo mudam de cor suavemente (entrando e saindo). */
+    private fun fadeColors(item: NavItem, icon: Int, label: Int) {
+        val argb = android.animation.ArgbEvaluator()
+        val fromIcon = item.iconColor
+        val fromLabel = item.label.currentTextColor
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 200
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                item.iconColor = argb.evaluate(t, fromIcon, icon) as Int
+                item.icon.setColorFilter(item.iconColor)
+                item.label.setTextColor(argb.evaluate(t, fromLabel, label) as Int)
+            }
+            start()
+        }
     }
 
     /**
