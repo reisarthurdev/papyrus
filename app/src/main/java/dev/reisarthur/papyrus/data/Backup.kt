@@ -15,24 +15,24 @@ object Backup {
     fun export(db: Database): JSONObject {
         val shelves = db.shelves()
         val shelfName = shelves.associate { it.id to it.name }
-        val shelfOf = db.shelfOfBooks()
+        val shelvesOf = db.shelvesOfBooks()
         return JSONObject()
             .put("app", "papyrus")
             .put("version", VERSION)
             .put("exportedAt", System.currentTimeMillis())
             .put("shelves", JSONArray(shelves.map { it.name }))
-            .put("books", JSONArray(db.books().map { book -> bookJson(db, book, shelfOf[book.id]?.let(shelfName::get)) }))
+            .put("books", JSONArray(db.books().map { book -> bookJson(db, book, shelvesOf[book.id].orEmpty().mapNotNull(shelfName::get)) }))
             // "tree" (a pasta) é uma permissão do aparelho: não vale em outro celular
             .put("settings", JSONObject(Prefs.exportable()))
     }
 
-    private fun bookJson(db: Database, book: Book, shelf: String?) = JSONObject()
+    private fun bookJson(db: Database, book: Book, shelves: List<String>) = JSONObject()
         .put("id", book.id) // as preferências por livro (ex.: "theme_12") usam esse id
         .put("fileName", book.fileName)
         .put("title", book.title)
         .put("author", book.author)
         .put("format", book.format.name)
-        .put("shelf", shelf ?: JSONObject.NULL)
+        .put("shelves", JSONArray(shelves))
         .put("progress", book.progress.toDouble())
         .put("position", locator(book.lastLocator))
         .put("lastOpened", book.lastOpened)

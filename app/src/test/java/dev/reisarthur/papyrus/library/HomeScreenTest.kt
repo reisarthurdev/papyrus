@@ -11,6 +11,7 @@ import dev.reisarthur.papyrus.data.BookFormat
 import dev.reisarthur.papyrus.data.Database
 import dev.reisarthur.papyrus.data.Locator
 import dev.reisarthur.papyrus.data.Prefs
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,9 +49,9 @@ class HomeScreenTest {
         db.saveProgress(ids[0], Locator(1, 0), 0.31f)
         db.saveProgress(ids[2], Locator(0, 0), 0.07f)
         val shelf = db.createShelf("Filosofia")
-        db.setShelf(ids[0], shelf)
-        db.setShelf(ids[2], shelf)
-        db.setShelf(ids[3], shelf)
+        db.addToShelf(ids[0], shelf)
+        db.addToShelf(ids[2], shelf)
+        db.addToShelf(ids[3], shelf)
         db.insertAnnotation(Annotation(0, ids[0], Locator(1, 0), Locator(1, 10), 0xFFF5D76E.toInt(),
             "Sócrates perguntava em vez de responder.", "o método socrático", System.currentTimeMillis()))
 
@@ -133,6 +134,15 @@ class HomeScreenTest {
         dlg.dismiss()
         shadowOf(android.os.Looper.getMainLooper()).idle()
 
+        // tirar um livro da estante: com a aba Estantes aberta, ele encolhe e some da fileira
+        findText(root, "Estantes").last().let { tap(it.parent as View) }
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val count = findStrip(root)!!.childCount
+        activity.setBookShelves(ids[2], emptySet())
+        for (k in 0 until 10) { Thread.sleep(100); shadowOf(android.os.Looper.getMainLooper()).idle() }
+        assertEquals(count - 1, findStrip(root)!!.childCount)
+        assertTrue(db.shelvesOfBooks()[ids[2]].isNullOrEmpty())
+
         findText(root, "Configurações").last().let { tap(it.parent as View) }
         shadowOf(android.os.Looper.getMainLooper()).idle()
 
@@ -162,7 +172,7 @@ class HomeScreenTest {
         val json = dev.reisarthur.papyrus.data.Backup.export(db)
         val first = json.getJSONArray("books").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             .first { it.getString("title") == titles[0] }
-        assertTrue(first.getString("shelf") == "Filosofia")
+        assertTrue(first.getJSONArray("shelves").getString(0) == "Filosofia")
         assertTrue(first.getJSONArray("annotations").getJSONObject(0).getString("note").startsWith("Sócrates"))
         assertTrue(!json.getJSONObject("settings").has("tree"))
 

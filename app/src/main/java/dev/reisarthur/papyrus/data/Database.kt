@@ -11,7 +11,7 @@ import android.database.sqlite.SQLiteOpenHelper
  * O dicionário fica num banco separado (ver dict/DictionaryDb).
  */
 class Database private constructor(context: Context) :
-    SQLiteOpenHelper(context, "library.db", null, 4) {
+    SQLiteOpenHelper(context, "library.db", null, 5) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -64,12 +64,16 @@ class Database private constructor(context: Context) :
     /** Estantes e em qual estante cada livro está (no máximo uma; sem linha = "Sem estante"). */
     private fun createShelfTables(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE shelves(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at INTEGER NOT NULL)")
-        db.execSQL(
-            """CREATE TABLE book_shelf(
-                book_id INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
-                shelf_id INTEGER NOT NULL REFERENCES shelves(id) ON DELETE CASCADE)"""
-        )
+        createBookShelf(db)
     }
+
+    /** Um livro pode estar em várias estantes: uma linha por par livro/estante. */
+    private fun createBookShelf(db: SQLiteDatabase) = db.execSQL(
+        """CREATE TABLE book_shelf(
+            book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+            shelf_id INTEGER NOT NULL REFERENCES shelves(id) ON DELETE CASCADE,
+            PRIMARY KEY (book_id, shelf_id))"""
+    )
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // v2: título definido pelo usuário não é sobrescrito numa reimportação
@@ -78,6 +82,14 @@ class Database private constructor(context: Context) :
         if (oldVersion < 3) createShelfTables(db)
         // v4: autor definido pelo usuário também é mantido numa reimportação
         if (oldVersion < 4) db.execSQL("ALTER TABLE books ADD COLUMN custom_author INTEGER NOT NULL DEFAULT 0")
+        // v5: livro em várias estantes (antes, uma só). Quem veio da v3/v4 tem a tabela antiga:
+        // refaz e copia; quem pulou direto já ganhou a nova em createShelfTables
+        if (oldVersion in 3..4) {
+            db.execSQL("ALTER TABLE book_shelf RENAME TO book_shelf_old")
+            createBookShelf(db)
+            db.execSQL("INSERT INTO book_shelf(book_id, shelf_id) SELECT book_id, shelf_id FROM book_shelf_old")
+            db.execSQL("DROP TABLE book_shelf_old")
+        }
     }
 
     // ---------- Livros ----------
@@ -221,9 +233,11 @@ class Database private constructor(context: Context) :
         .use { c -> c.mapAll { Shelf(it.long("id"), it.str("name")) } }
 
     /** Estante de cada livro (livros fora do mapa estão sem estante). */
-    fun shelfOfBooks(): Map<Long, Long> = readableDatabase
+    /** Estantes de cada livro (livros sem estante não aparecem). */
+    fun shelvesOfBooks(): Map<Long, Set<Long>> = readableDatabase
         .rawQuery("SELECT book_id, shelf_id FROM book_shelf", null)
-        .use { c -> c.mapAll { it.long("book_id") to it.long("shelf_id") } }.toMap()
+        .use { c -> c.mapAll { it.long("book_id") to it.long("shelf_id") } }
+        .groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
 
     fun createShelf(name: String): Long = writableDatabase.insert("shelves", null, ContentValues().apply {
         put("name", name)
@@ -240,12 +254,23 @@ class Database private constructor(context: Context) :
     }
 
     /** Põe o livro na estante [shelfId]; null tira de qualquer estante. */
-    fun setShelf(bookId: Long, shelfId: Long?) {
+    /** Deixa o livro exatamente nas estantes [shelfIds] (tira das outras). */
+    fun setShelves(bookId: Long, shelfIds: Set<Long>) {
         val db = writableDatabase
-        if (shelfId == null) db.delete("book_shelf", "book_id = ?", arrayOf(bookId.toString()))
-        else db.insertWithOnConflict("book_shelf", null, ContentValues().apply {
+        db.beginTransaction()
+        try {
+            db.delete("book_shelf", "book_id = ?", arrayOf(bookId.toString()))
+            for (id in shelfIds) addToShelf(bookId, id)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun addToShelf(bookId: Long, shelfId: Long) {
+        writableDatabase.insertWithOnConflict("book_shelf", null, ContentValues().apply {
             put("book_id", bookId); put("shelf_id", shelfId)
-        }, SQLiteDatabase.CONFLICT_REPLACE)
+        }, SQLiteDatabase.CONFLICT_IGNORE)
     }
 
     // ---------- Marcadores ----------

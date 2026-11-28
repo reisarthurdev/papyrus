@@ -29,6 +29,7 @@ import dev.reisarthur.papyrus.reader.ReaderActivity
 import dev.reisarthur.papyrus.ui.MenuEntry
 import dev.reisarthur.papyrus.ui.alert
 import dev.reisarthur.papyrus.ui.AppColors
+import dev.reisarthur.papyrus.ui.CheckMark
 import dev.reisarthur.papyrus.ui.appColors
 import dev.reisarthur.papyrus.ui.crossfade
 import dev.reisarthur.papyrus.ui.systemBarIcons
@@ -125,7 +126,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
     /** Lê livros e estantes de uma vez e atualiza as abas. */
     private fun reload() {
-        Bg.load({ HomeData(db.books(), db.shelves(), db.shelfOfBooks()) }) { r ->
+        Bg.load({ HomeData(db.books(), db.shelves(), db.shelvesOfBooks()) }) { r ->
             data = r.getOrNull() ?: return@load
             bindAll()
         }
@@ -799,77 +800,76 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     }
 
     /**
-     * "Adicionar à estante": um campo com a estante escolhida (abre a lista ao tocar) e dois
-     * botões, "Criar estante" e "Adicionar", no estilo dos diálogos do Material 3.
+     * "Adicionar à estante": uma lista de marcar com todas as estantes. Marcar põe o livro na
+     * estante, desmarcar tira; "Salvar" aplica tudo de uma vez. "Criar estante" cria uma nova e já
+     * põe o livro nela (junto com o que estiver marcado).
      */
     internal fun chooseShelf(book: Book) {
-        val shelves = data.shelves
-        var picked: Shelf? = shelves.firstOrNull { it.id == data.shelfOf[book.id] } ?: shelves.firstOrNull()
+        val checked = data.shelvesOf[book.id].orEmpty().toMutableSet()
         lateinit var dialog: android.app.Dialog
 
-        val name = text(picked?.name ?: "Nenhuma estante criada", 17f, if (picked != null) colors.onSurface else colors.onSurfaceVariant).apply {
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        val arrow = ImageView(this).apply { setImageResource(R.drawable.ic_arrow_drop_down); setColorFilter(colors.onSurfaceVariant) }
-        val field = horizontal().apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), 0, dp(12), 0)
-            minimumHeight = dp(56)
-            ripple(colors.stateLayer(colors.onSurface), roundRect(Color.TRANSPARENT, dpf(6), colors.outline, dp(1)), roundRect(Color.WHITE, dpf(6)))
-            addView(ImageView(context).apply { setImageResource(R.drawable.ic_shelves); setColorFilter(colors.onSurfaceVariant) },
-                LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(16) })
-            addView(name, weight())
-            addView(arrow, LinearLayout.LayoutParams(dp(24), dp(24)))
-            isEnabled = shelves.isNotEmpty()
-        }
-        field.setOnClickListener {
-            // a setinha vira para cima enquanto a lista está aberta
-            arrow.animate().rotation(180f).setDuration(200).start()
-            showM3Menu(field, isNightMode(), shelves.map { shelf ->
-                MenuEntry(if (shelf == picked) R.drawable.ic_check else null, shelf.name) {
-                    picked = shelf
-                    name.text = shelf.name
+        val list = vertical()
+        for (shelf in data.shelves) {
+            val box = checkMark(shelf.id in checked)
+            list.addView(horizontal().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(52)
+                setPadding(dp(12), 0, dp(12), 0)
+                ripple(colors.stateLayer(colors.onSurface), mask = roundRect(Color.WHITE, dpf(12)))
+                addView(box, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(16) })
+                addView(text(shelf.name, 16f, colors.onSurface).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, weight())
+                setOnClickListener {
+                    val on = shelf.id !in checked
+                    if (on) checked += shelf.id else checked -= shelf.id
+                    box.setChecked(on)
                 }
-            }, width = field.width).setOnDismissListener { arrow.animate().rotation(0f).setDuration(200).start() }
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        if (data.shelves.isEmpty()) {
+            list.addView(text("Nenhuma estante ainda.", 15f, colors.onSurfaceVariant).apply { setPadding(dp(12), dp(8), dp(12), dp(8)) })
+        }
+        // muitas estantes: a lista rola sem empurrar os botões para fora da tela
+        val scroll = ScrollView(this).noScrollbars().apply {
+            overScrollMode = View.OVER_SCROLL_ALWAYS
+            addView(list)
         }
 
-        val create = text("Criar estante", 15f, colors.onSurface).apply {
+        fun pillButton(label: String, filled: Boolean, onClick: () -> Unit) = text(label, 15f, if (filled) colors.onPrimary else colors.onSurface).apply {
             gravity = Gravity.CENTER
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            ripple(colors.stateLayer(colors.onSurface), roundRect(Color.TRANSPARENT, dpf(28), colors.outline, dp(1)))
-            setOnClickListener {
-                dialog.dismiss()
-                // cria e já coloca o livro nela
-                prompt("Nova estante", null, "") { shelfName ->
-                    Bg.load({ db.setShelf(book.id, db.createShelf(shelfName)) }) { reload() }
-                }
+            ripple(colors.stateLayer(if (filled) colors.onPrimary else colors.onSurface),
+                if (filled) roundRect(colors.primary, dpf(28)) else roundRect(Color.TRANSPARENT, dpf(28), colors.outline, dp(1)))
+            setOnClickListener { onClick() }
+        }
+        val create = pillButton("Criar estante", filled = false) {
+            dialog.dismiss()
+            prompt("Nova estante", null, "") { name ->
+                Bg.load({ val id = db.createShelf(name); db.setShelves(book.id, checked + id) }) { reload() }
             }
         }
-        val add = text("Adicionar", 15f, colors.onPrimary).apply {
-            gravity = Gravity.CENTER
-            typeface = create.typeface
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            ripple(colors.stateLayer(colors.onPrimary), roundRect(colors.primary, dpf(28)))
-            alpha = if (picked != null) 1f else 0.38f
-            isEnabled = picked != null
-            setOnClickListener { dialog.dismiss(); picked?.let { moveToShelf(book.id, it.id) } }
+        val save = pillButton("Salvar", filled = true) {
+            dialog.dismiss()
+            setBookShelves(book.id, checked.toSet())
         }
         val content = vertical().apply {
-            setPadding(dp(24), dp(4), dp(24), 0)
-            addView(field, LinearLayout.LayoutParams(-1, -2))
+            setPadding(dp(12), 0, dp(12), 0)
+            addView(scroll, LinearLayout.LayoutParams(-1, -2, 1f))
             addView(horizontal().apply {
+                setPadding(dp(12), 0, dp(12), 0)
                 addView(create, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(12) })
-                addView(add, LinearLayout.LayoutParams(0, -2, 1f))
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24); bottomMargin = dp(6) })
+                addView(save, LinearLayout.LayoutParams(0, -2, 1f))
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(6) })
         }
         dialog = alert(isNightMode()).setTitle("Adicionar à estante").setView(content).show()
     }
 
-    override fun moveToShelf(bookId: Long, shelfId: Long?) {
-        if (data.shelfOf[bookId] == shelfId) return // soltou na mesma estante
-        Bg.load({ db.setShelf(bookId, shelfId) }) { reload() }
+    /** Caixa de marcar do Material 3 (quadrado arredondado; marcada = preenchida com o ✓). */
+    private fun checkMark(on: Boolean) = CheckMark(this, colors).apply { setChecked(on, animate = false) }
+
+    override fun setBookShelves(bookId: Long, shelfIds: Set<Long>) {
+        if (data.shelvesOf[bookId].orEmpty() == shelfIds) return // nada mudou
+        Bg.load({ db.setShelves(bookId, shelfIds) }) { reload() }
     }
 
     private fun rename(book: Book, title: String) {

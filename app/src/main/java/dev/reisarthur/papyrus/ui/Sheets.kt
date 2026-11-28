@@ -589,3 +589,68 @@ class M3Switch(context: android.content.Context, private val colors: AppColors) 
         canvas.drawCircle(cx, h / 2, radius, paint)
     }
 }
+
+/**
+ * Caixa de marcar do Material 3: quadradinho de 18dp com borda quando vazio; marcado, ele se
+ * preenche com a cor principal e o ✓ "cresce" do centro.
+ */
+class CheckMark(context: android.content.Context, private val colors: AppColors) : View(context) {
+    private var t = 0f // 0 = vazio, 1 = marcado
+    private val d = resources.displayMetrics.density
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val rect = android.graphics.RectF()
+    private val check = android.graphics.Path()
+    private val argb = android.animation.ArgbEvaluator()
+
+    fun setChecked(on: Boolean, animate: Boolean = true) {
+        val target = if (on) 1f else 0f
+        if (!animate) { t = target; invalidate(); return }
+        android.animation.ValueAnimator.ofFloat(t, target).apply {
+            duration = 180
+            interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+            addUpdateListener { t = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val size = 18 * d
+        val l = (width - size) / 2
+        val tp = (height - size) / 2
+        rect.set(l, tp, l + size, tp + size)
+        val r = 2 * d
+        // fundo: transparente → cor principal
+        if (t > 0f) {
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = colors.primary
+            paint.alpha = (255 * t).toInt()
+            canvas.drawRoundRect(rect, r, r, paint)
+        }
+        // borda: só enquanto vazio (some ao preencher)
+        if (t < 1f) {
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeWidth = 2 * d
+            paint.color = argb.evaluate(t, colors.onSurfaceVariant, colors.primary) as Int
+            rect.inset(d, d)
+            canvas.drawRoundRect(rect, r, r, paint)
+            rect.inset(-d, -d)
+        }
+        // ✓ crescendo do centro
+        if (t > 0f) {
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeWidth = 2 * d
+            paint.strokeCap = android.graphics.Paint.Cap.ROUND
+            paint.strokeJoin = android.graphics.Paint.Join.ROUND
+            paint.color = colors.onPrimary
+            paint.alpha = 255
+            canvas.save()
+            canvas.scale(t, t, rect.centerX(), rect.centerY())
+            check.reset()
+            check.moveTo(l + size * 0.22f, tp + size * 0.52f)
+            check.lineTo(l + size * 0.42f, tp + size * 0.72f)
+            check.lineTo(l + size * 0.78f, tp + size * 0.32f)
+            canvas.drawPath(check, paint)
+            canvas.restore()
+        }
+    }
+}

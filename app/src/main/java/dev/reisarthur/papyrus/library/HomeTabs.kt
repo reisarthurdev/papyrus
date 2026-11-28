@@ -44,7 +44,8 @@ class HomeData(
     val books: List<Book>,
     val shelves: List<Shelf>,
     /** livro -> estante (livros fora do mapa estão sem estante) */
-    val shelfOf: Map<Long, Long>,
+    /** Estantes de cada livro (um livro pode estar em várias). */
+    val shelvesOf: Map<Long, Set<Long>>,
 )
 
 /** O que as abas pedem para a tela inicial fazer. */
@@ -54,7 +55,7 @@ interface HomeHost {
     fun openBook(book: Book)
     fun bookMenu(anchor: View, book: Book)
     fun bookOptions(book: Book)
-    fun moveToShelf(bookId: Long, shelfId: Long?)
+    fun setBookShelves(bookId: Long, shelfIds: Set<Long>)
     fun newShelf()
     fun shelfMenu(anchor: View, shelf: Shelf)
     fun rescan()
@@ -572,11 +573,27 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         addView(content)
     }
 
+    /** Estantes na tela agora: os livros de cada uma e a fileira que os mostra. */
+    private val shown = HashMap<Long, Pair<List<Long>, ShelfStrip>>()
+
     override fun bind(data: HomeData) {
+        // livro tirado de uma estante: some com animação antes de a aba ser remontada
+        val removals = shown.mapNotNull { (shelfId, entry) ->
+            val now = data.books.filter { shelfId in data.shelvesOf[it.id].orEmpty() }.map { it.id }.toSet()
+            val gone = entry.first.filter { it !in now }.toSet()
+            if (gone.isEmpty() || data.shelves.none { it.id == shelfId }) null else entry.second to gone
+        }
+        if (removals.isEmpty()) { rebuild(data); return }
+        var pending = removals.size
+        removals.forEach { (strip, gone) -> strip.animateRemoval(gone) { if (--pending == 0) rebuild(data) } }
+    }
+
+    private fun rebuild(data: HomeData) {
         content.removeAllViews()
+        shown.clear()
         val ready = data.books.filter { it.status == BookStatus.READY }
         data.shelves.forEach { shelf ->
-            content.addView(section(shelf, ready.filter { data.shelfOf[it.id] == shelf.id }))
+            content.addView(section(shelf, ready.filter { shelf.id in data.shelvesOf[it.id].orEmpty() }))
         }
         if (data.shelves.isEmpty()) {
             content.addView(activity.text("Nenhuma estante ainda. Toque em + para criar.", 15f, colors.onSurfaceVariant).apply {
@@ -615,14 +632,14 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
                 setPadding(activity.dp(20), activity.dp(8), activity.dp(20), activity.dp(8))
             })
         } else {
-            box.addView(strip(shelf.id, books))
+            box.addView(strip(shelf.id, books).also { shown[shelf.id] = books.map(Book::id) to it })
         }
         return box
     }
 
     /** Estante em "sanfona" ligada à rolagem (ver [ShelfStrip]). */
     private fun strip(shelfId: Long, books: List<Book>) = ShelfStrip(activity, shelfId, books.map { book ->
-        ShelfStrip.Item(book.title, bindCover = { v -> host.covers.bind(v, book) }, onOpen = { host.openBook(book) }, onOptions = { host.bookOptions(book) })
+        ShelfStrip.Item(book.id, book.title, bindCover = { v -> host.covers.bind(v, book) }, onOpen = { host.openBook(book) }, onOptions = { host.bookOptions(book) })
     }) { radius -> host.covers.newView(radius, colors.surfaceContainerHighest) }
 }
 

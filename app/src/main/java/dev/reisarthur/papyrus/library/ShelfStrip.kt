@@ -33,7 +33,7 @@ class ShelfStrip(
     newCover: (radius: Float) -> ImageView,
 ) : ViewGroup(context) {
 
-    class Item(val title: String, val bindCover: (ImageView) -> Unit, val onOpen: () -> Unit, val onOptions: () -> Unit)
+    class Item(val id: Long, val title: String, val bindCover: (ImageView) -> Unit, val onOpen: () -> Unit, val onOptions: () -> Unit)
 
     private val d = resources.displayMetrics.density
     private val narrow = (52 * d).toInt()
@@ -47,6 +47,8 @@ class ShelfStrip(
     private var pos = (lastOpen[shelfId] ?: 0).coerceIn(0, maxOf(0, items.lastIndex)).toFloat()
     private var openWidth = 0
     private var anim: ValueAnimator? = null
+    /** Livros saindo da estante: quanto ainda resta de cada um (1 → 0) enquanto encolhem. */
+    private val leaving = HashMap<Int, Float>()
 
     // arrasto
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -81,7 +83,34 @@ class ShelfStrip(
     /** Largura da capa [i] para a posição atual: aberta perto de [pos], faixa longe dele. */
     private fun widthOf(i: Int): Int {
         val openness = (1f - abs(i - pos)).coerceIn(0f, 1f)
-        return narrow + ((openWidth - narrow) * openness).roundToInt()
+        val w = narrow + ((openWidth - narrow) * openness).roundToInt()
+        return leaving[i]?.let { (w * it).roundToInt() } ?: w
+    }
+
+    /**
+     * Livros tirados desta estante: encolhem até sumir (largura e espaço ao lado vão a zero, e
+     * a capa diminui e esmaece) enquanto os vizinhos se juntam. Depois chama [onEnd].
+     */
+    fun animateRemoval(ids: Set<Long>, onEnd: () -> Unit) {
+        val gone = items.indices.filter { items[it].id in ids }
+        if (gone.isEmpty()) { onEnd(); return }
+        anim?.cancel()
+        ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = 320
+            interpolator = easing
+            addUpdateListener { a ->
+                val f = a.animatedValue as Float
+                for (i in gone) {
+                    leaving[i] = f
+                    getChildAt(i).apply { alpha = f; scaleX = 0.7f + 0.3f * f; scaleY = 0.7f + 0.3f * f }
+                }
+                requestLayout()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) = onEnd()
+            })
+            start()
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -106,7 +135,7 @@ class ShelfStrip(
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             c.layout(x, 0, x + c.measuredWidth, stripHeight)
-            x += c.measuredWidth + gap
+            x += c.measuredWidth + ((leaving[i] ?: 1f) * gap).roundToInt()
         }
     }
 
