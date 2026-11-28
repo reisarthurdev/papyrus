@@ -87,8 +87,9 @@ class ShelfStrip(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val available = w - paddingLeft - paddingRight
-        // com poucos livros o aberto ocupa o que sobra; com muitos, metade e a fileira desliza
-        openWidth = maxOf(available - (items.size - 1) * (narrow + gap), available / 2)
+        // aberto = a capa inteira (proporção 2:3), sem cortar nada; se a tela for estreita demais,
+        // o que couber. Com muitos livros a fileira passa da tela e desliza junto.
+        openWidth = minOf(stripHeight * 2 / 3, available)
         for (i in 0 until childCount) {
             getChildAt(i).measure(MeasureSpec.makeMeasureSpec(widthOf(i), MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(stripHeight, MeasureSpec.EXACTLY))
