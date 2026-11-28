@@ -70,9 +70,11 @@ class ContentsPanel(
         val tabs = activity.horizontal().apply { setPadding(activity.dp(12), 0, activity.dp(12), activity.dp(8)) }
         val labels = listOf("Sumário", "Marcadores (${bookmarks.size})", "Notas (${annotations.size})")
         tabViews = labels.mapIndexed { i, label ->
-            activity.text(label, 14f, colors.text, bold = true).apply {
+            activity.text(label, 14f, colors.onSurfaceVariant, bold = true).apply {
                 gravity = Gravity.CENTER
                 setPadding(activity.dp(8), activity.dp(10), activity.dp(8), activity.dp(10))
+                // a pílula é o fundo do próprio texto: anima sem mexer no tamanho de nada
+                background = PillDrawable(colors.secondaryContainer, activity.dpf(20))
                 setOnClickListener { pager.select(i, animate = true); highlight(i) }
             }.also { tabs.addView(it, weight().apply { marginEnd = activity.dp(6) }) }
         }
@@ -93,11 +95,59 @@ class ContentsPanel(
         dialog.show()
     }
 
+    private var highlighted = -1
+
+    /**
+     * Troca a aba marcada: a pílula da nova cresce a partir do centro e a da antiga encolhe e
+     * some, com as cores dos textos passando suavemente (como na barra de baixo da tela inicial).
+     */
     private fun highlight(i: Int) {
+        if (i == highlighted) return
+        val old = highlighted
+        highlighted = i
         tabViews.forEachIndexed { k, v ->
-            v.setTextColor(if (k == i) colors.onSecondaryContainer else colors.onSurfaceVariant)
-            v.background = if (k == i) roundRect(colors.secondaryContainer, activity.dpf(20)) else null
+            val pill = v.background as PillDrawable
+            val on = k == i
+            val color = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant
+            if (old < 0 || (k != i && k != old)) {
+                pill.t = if (on) 1f else 0f
+                v.setTextColor(color)
+                return@forEachIndexed
+            }
+            val fromColor = v.currentTextColor
+            android.animation.ValueAnimator.ofFloat(pill.t, if (on) 1f else 0f).apply {
+                duration = if (on) 240L else 180L
+                interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+                val argb = android.animation.ArgbEvaluator()
+                addUpdateListener {
+                    pill.t = it.animatedValue as Float
+                    v.setTextColor(argb.evaluate(it.animatedFraction, fromColor, color) as Int)
+                }
+                start()
+            }
         }
+    }
+
+    /** Pílula de fundo das abas: [t] = 0 escondida, 1 inteira; no meio, menor e transparente. */
+    private class PillDrawable(color: Int, private val radius: Float) : android.graphics.drawable.Drawable() {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        private val alpha0 = paint.alpha
+        private val rect = android.graphics.RectF()
+        var t = 0f
+            set(v) { field = v; invalidateSelf() }
+
+        override fun draw(canvas: android.graphics.Canvas) {
+            if (t <= 0f) return
+            val b = bounds
+            val half = b.width() * (0.6f + 0.4f * t) / 2f
+            rect.set(b.exactCenterX() - half, b.top.toFloat(), b.exactCenterX() + half, b.bottom.toFloat())
+            paint.alpha = (alpha0 * t.coerceAtMost(1f)).toInt()
+            canvas.drawRoundRect(rect, radius, radius, paint)
+        }
+        override fun setAlpha(alpha: Int) = Unit
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) = Unit
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
     }
 
     /** "Tópicos 1 - 301a400" vira "Tópicos 1 - 301 a 400" (faixas de páginas coladas no título). */
