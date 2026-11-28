@@ -33,7 +33,7 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
 
     companion object {
         /** Muda quando o formato dos dados do PDF muda; livros sem ela são reimportados uma vez. */
-        const val FORMAT_MARKER = "pdf.v3" // v3: sem espaços falsos dentro de palavras espaçadas
+        const val FORMAT_MARKER = "pdf.v4" // v4: espaços falsos decididos por linha (ver resolveLine)
         /**
          * Livros importados sem texto antes da extração ficar mais tolerante a falhas não têm esta
          * marca: são reimportados uma vez para tentar recuperar a seleção, as notas e a busca.
@@ -182,12 +182,14 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
         /** Próxima página a gravar (índice absoluto; páginas sem conteúdo são puladas pelo pdfbox). */
         private var written = firstPage
 
-        /** O pdfbox pediu um espaço; só é gravado se a distância até a próxima letra justificar. */
+        /** O pdfbox pediu um espaço antes da próxima letra (ainda provisório: ver [resolveLine]). */
         private var pendingSpace = false
         /** Borda direita da última letra (NaN no começo da linha). */
         private var prevRight = Float.NaN
-        /** Distância entre as duas últimas letras da palavra atual (o "espaçamento entre letras"). */
-        private var letterGap = 0f
+        /** Espaços provisórios da linha atual: posição no texto e a distância (em "em") que os gerou. */
+        private val lineSpaces = ArrayList<Pair<Int, Float>>()
+        /** Distâncias entre letras vizinhas da linha atual (em "em"): o espaçamento normal das letras. */
+        private val letterGaps = ArrayList<Float>()
 
         /** Fotos da página atual; null em página girada (raro: as fotos dela simplesmente invertem). */
         private var images: ArrayList<RectF>? = null
@@ -203,7 +205,7 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
             cropLeft = box.lowerLeftX
             cropTop = box.upperRightY
             images = if (page.rotation % 360 == 0) ArrayList() else null
-            pendingSpace = false; prevRight = Float.NaN; letterGap = 0f
+            pendingSpace = false; prevRight = Float.NaN; lineSpaces.clear(); letterGaps.clear()
             super.startPage(page)
         }
 
@@ -251,17 +253,12 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
                 val em = p.fontSizeInPt.takeIf { it > 0f } ?: h
                 if (pendingSpace) {
                     pendingSpace = false
-                    // Texto com letras espaçadas (comum em caixas de destaque e títulos) fazia o
-                    // pdfbox ver "espaços" no meio das palavras ("cons ti tuem"). Um espaço de verdade
-                    // é bem maior que o espaço normal entre as letras daquela mesma palavra.
-                    val gap = left - prevRight
-                    if (prevRight.isNaN() || gap < 0f || gap > letterGap + em * 0.15f) {
-                        addAfterLast(' ')
-                        letterGap = 0f
-                    }
+                    addAfterLast(' ')
+                    // decidido no fim da linha, comparando com os outros espaços dela
+                    if (!prevRight.isNaN()) lineSpaces += (sb.length - 1) to (left - prevRight) / em
                 } else if (!prevRight.isNaN()) {
-                    val gap = left - prevRight
-                    if (gap >= 0f && gap < em) letterGap = gap
+                    val gap = (left - prevRight) / em
+                    if (gap > -0.5f && gap < 1f) letterGaps += gap
                 }
                 // ligaduras ("fi") viram vários caracteres dividindo a largura
                 for ((k, c) in unicode.withIndex()) {
@@ -274,14 +271,49 @@ class PdfImporter(private val pdfFile: File, private val outDir: File, private v
         override fun writeWordSeparator() { if (sb.isNotEmpty()) pendingSpace = true }
         override fun writeLineSeparator() {
             pendingSpace = false // espaço logo antes da quebra de linha não serve para nada
+            resolveLine()
             prevRight = Float.NaN
-            letterGap = 0f
             addAfterLast('\n')
         }
 
+        /**
+         * Tira os espaços falsos da linha que acabou. O pdfbox põe um espaço onde vê uma distância
+         * maior que o normal entre letras; em texto com letras espaçadas e justificado (caixas de
+         * destaque de livros didáticos) isso acontece no meio das palavras ("cons ti tuem").
+         * Um espaço é falso quando:
+         * - as letras se encostam ou quase (menos de 0,12 "em" além do espaçamento normal delas);
+         * - ou a linha tem dois grupos claros de distâncias (as pequenas e as de palavra, pelo
+         *   menos o dobro): as pequenas eram só letras mais afastadas.
+         */
+        private fun resolveLine() {
+            if (lineSpaces.isEmpty()) { letterGaps.clear(); return }
+            val letter = letterGaps.sorted().let { if (it.isEmpty()) 0f else it[it.size / 2] }.coerceAtLeast(0f)
+            var cut = letter + 0.12f
+            val words = lineSpaces.map { it.second }.filter { it in 0f..1f }.sorted()
+            var best = 1f
+            var at = -1
+            for (k in 0 until words.size - 1) {
+                val ratio = words[k + 1] / maxOf(words[k], 0.02f)
+                if (ratio > best) { best = ratio; at = k }
+            }
+            if (at >= 0 && best >= 2f && words[at] < 0.3f) cut = maxOf(cut, (words[at] + words[at + 1]) / 2)
+            // remove de trás para frente: os índices dos anteriores não mudam
+            for ((index, gap) in lineSpaces.asReversed()) {
+                if (gap < cut && gap > -2f) deleteAt(index) // (salto grande para trás = outra coluna: fica)
+            }
+            lineSpaces.clear()
+            letterGaps.clear()
+        }
+
+        private fun deleteAt(i: Int) {
+            System.arraycopy(boxes, (i + 1) * 4, boxes, i * 4, (sb.length - i - 1) * 4)
+            sb.deleteCharAt(i)
+        }
+
         override fun endPage(page: PDPage) {
-            super.endPage(page)
             pendingSpace = false
+            resolveLine()
+            super.endPage(page)
             fillUntil(currentPageNo - 1)
             sink(sb.toString(), boxes.copyOf(sb.length * 4), images.orEmpty())
             written++

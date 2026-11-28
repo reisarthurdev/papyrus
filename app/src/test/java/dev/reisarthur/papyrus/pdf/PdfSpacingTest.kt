@@ -45,6 +45,10 @@ class PdfSpacingTest {
                 // linha 2: palavras separadas só por posição (sem o caractere de espaço)
                 cs.newLineAtOffset(0f, -20f)
                 cs.showTextWithPositioning(arrayOf<Any>("algarismos", -300f, "significativos."))
+                // linha 3: letras sem espaçamento, mas a palavra em pedaços afastados ~0,2 "em"
+                // (justificação) e as palavras de verdade a ~0,55 "em": os pedaços se juntam
+                cs.newLineAtOffset(0f, -20f)
+                cs.showTextWithPositioning(arrayOf<Any>("pre", -200f, "ce", -200f, "dem", -550f, "o", -550f, "quatro."))
                 cs.endText()
             }
             doc.save(pdf)
@@ -55,6 +59,7 @@ class PdfSpacingTest {
         println("texto: " + text.replace('\n', '|'))
         assertTrue(text, text.contains("constituem algarismos."))
         assertTrue(text, text.contains("algarismos significativos."))
+        assertTrue(text, text.contains("precedem o quatro."))
     }
 
     @Test

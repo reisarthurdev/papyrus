@@ -9,6 +9,7 @@ import android.widget.BaseAdapter
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.reisarthur.papyrus.util.TextUtil
 import dev.reisarthur.papyrus.R
@@ -16,6 +17,7 @@ import dev.reisarthur.papyrus.data.Annotation
 import dev.reisarthur.papyrus.data.Bookmark
 import dev.reisarthur.papyrus.data.Locator
 import dev.reisarthur.papyrus.data.TocEntry
+import dev.reisarthur.papyrus.library.SwipePager
 import dev.reisarthur.papyrus.ui.AppColors
 import dev.reisarthur.papyrus.ui.HighlightColor
 import dev.reisarthur.papyrus.ui.dp
@@ -50,15 +52,10 @@ class ContentsPanel(
 
     private val colors = AppColors(dark)
     private lateinit var dialog: Dialog
-    private var tab = 0
-    private val list = ListView(activity).noScrollbars()
-    private val empty = activity.text("", 15f, colors.secondary).apply {
-        gravity = Gravity.CENTER
-        setPadding(activity.dp(32), activity.dp(48), activity.dp(32), 0)
-    }
+    private var tabViews: List<TextView> = emptyList()
+    private val pager = SwipePager(activity)
 
     fun show(initialTab: Int = 0) {
-        tab = initialTab
         val root = activity.vertical()
         root.fitsSystemWindows = true
         val bar = activity.horizontal().apply { setPadding(activity.dp(4), activity.dp(6), activity.dp(12), 0) }
@@ -72,53 +69,66 @@ class ContentsPanel(
 
         val tabs = activity.horizontal().apply { setPadding(activity.dp(12), 0, activity.dp(12), activity.dp(8)) }
         val labels = listOf("Sumário", "Marcadores (${bookmarks.size})", "Notas (${annotations.size})")
-        val tabViews = labels.mapIndexed { i, label ->
+        tabViews = labels.mapIndexed { i, label ->
             activity.text(label, 14f, colors.text, bold = true).apply {
                 gravity = Gravity.CENTER
                 setPadding(activity.dp(8), activity.dp(10), activity.dp(8), activity.dp(10))
-                setOnClickListener { select(i, tabsRef) }
+                setOnClickListener { pager.select(i, animate = true); highlight(i) }
             }.also { tabs.addView(it, weight().apply { marginEnd = activity.dp(6) }) }
         }
-        tabsRef = tabViews
         root.addView(tabs, matchWrap())
-        root.addView(empty, matchWrap())
-        root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        list.divider = null
-        list.setOnItemClickListener { _, _, pos, _ -> onItemClick(pos) }
-        list.setOnItemLongClickListener { _, _, pos, _ -> onItemLongClick(pos); true }
+
+        // as três listas lado a lado: dá para trocar deslizando o dedo, como na tela inicial
+        pager.addPage(page(0, Adapter(toc.size) { pos, row -> bindToc(toc[pos], row) }, "Este livro não tem sumário."))
+        pager.addPage(page(1, Adapter(bookmarks.size) { pos, row -> bindBookmark(bookmarks[pos], row) },
+            "Nenhum marcador ainda.\nToque no ícone de marcador no topo para marcar a página."))
+        pager.addPage(page(2, Adapter(annotations.size) { pos, row -> bindAnnotation(annotations[pos], row) },
+            "Nenhuma nota ainda.\nToque e segure numa palavra para destacar ou anotar."))
+        pager.onPageSelected = { highlight(it) }
+        root.addView(pager, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         dialog = activity.fullScreenDialog(dark, root)
-        select(tab, tabViews)
+        pager.select(initialTab, animate = false)
+        highlight(initialTab)
         dialog.show()
     }
 
-    private var tabsRef: List<TextView> = emptyList()
-
-    private fun select(i: Int, tabViews: List<TextView>) {
-        tab = i
+    private fun highlight(i: Int) {
         tabViews.forEachIndexed { k, v ->
             v.setTextColor(if (k == i) colors.onSecondaryContainer else colors.onSurfaceVariant)
             v.background = if (k == i) roundRect(colors.secondaryContainer, activity.dpf(20)) else null
         }
-        list.adapter = when (i) {
-            0 -> Adapter(toc.size) { pos, row -> bindToc(toc[pos], row) }
-            1 -> Adapter(bookmarks.size) { pos, row -> bindBookmark(bookmarks[pos], row) }
-            else -> Adapter(annotations.size) { pos, row -> bindAnnotation(annotations[pos], row) }
+    }
+
+    /**
+     * Uma aba: a lista e, quando vazia, o aviso. Os dois "esticam" ao puxar para cima e para baixo
+     * (o aviso fica numa rolagem própria só para isso).
+     */
+    private fun page(tab: Int, adapter: Adapter, emptyText: String): View {
+        val list = ListView(activity).noScrollbars().apply {
+            overScrollMode = View.OVER_SCROLL_ALWAYS
+            divider = null
+            this.adapter = adapter
+            setOnItemClickListener { _, _, pos, _ -> onItemClick(tab, pos) }
+            setOnItemLongClickListener { _, _, pos, _ -> onItemLongClick(tab, pos); true }
         }
-        empty.text = when (i) {
-            0 -> "Este livro não tem sumário."
-            1 -> "Nenhum marcador ainda.\nToque no ícone de marcador no topo para marcar a página."
-            else -> "Nenhuma nota ainda.\nToque e segure numa palavra para destacar ou anotar."
-        }
-        empty.visibility = if (list.adapter.count == 0) View.VISIBLE else View.GONE
-        if (i == 0) {
+        if (tab == 0) {
             // rola até o capítulo atual
             val current = toc.indexOfLast { content.pageOf(it.at) <= currentPage }
             if (current > 2) list.setSelection(current - 2)
         }
+        if (adapter.count > 0) return list
+        return ScrollView(activity).noScrollbars().apply {
+            overScrollMode = View.OVER_SCROLL_ALWAYS
+            isFillViewport = true
+            addView(activity.text(emptyText, 15f, colors.secondary).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(activity.dp(32), activity.dp(48), activity.dp(32), 0)
+            })
+        }
     }
 
-    private fun onItemClick(pos: Int) {
+    private fun onItemClick(tab: Int, pos: Int) {
         val at = when (tab) {
             0 -> toc[pos].at
             1 -> bookmarks[pos].at
@@ -128,7 +138,7 @@ class ContentsPanel(
         actions.goTo(at)
     }
 
-    private fun onItemLongClick(pos: Int) {
+    private fun onItemLongClick(tab: Int, pos: Int) {
         when (tab) {
             1 -> { dialog.dismiss(); actions.deleteBookmark(bookmarks[pos]) }
             2 -> { dialog.dismiss(); actions.editAnnotation(annotations[pos]) }
