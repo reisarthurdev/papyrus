@@ -70,22 +70,11 @@ class ContentsPanel(
         val tabs = activity.horizontal().apply { setPadding(activity.dp(12), 0, activity.dp(12), activity.dp(8)) }
         val labels = listOf("Sumário", "Marcadores (${bookmarks.size})", "Notas (${annotations.size})")
         tabViews = labels.mapIndexed { i, label ->
-            // a pílula fica atrás do texto, separada, para poder crescer e encolher sozinha
-            val pill = View(activity).apply {
-                background = roundRect(colors.secondaryContainer, activity.dpf(20))
-                alpha = 0f
-            }
-            val text = activity.text(label, 14f, colors.onSurfaceVariant, bold = true).apply {
+            activity.text(label, 14f, colors.text, bold = true).apply {
                 gravity = Gravity.CENTER
                 setPadding(activity.dp(8), activity.dp(10), activity.dp(8), activity.dp(10))
-            }
-            pills += pill
-            tabs.addView(android.widget.FrameLayout(activity).apply {
-                addView(pill, android.widget.FrameLayout.LayoutParams(-1, -1))
-                addView(text, android.widget.FrameLayout.LayoutParams(-1, -2))
                 setOnClickListener { pager.select(i, animate = true); highlight(i) }
-            }, weight().apply { marginEnd = activity.dp(6) })
-            text
+            }.also { tabs.addView(it, weight().apply { marginEnd = activity.dp(6) }) }
         }
         root.addView(tabs, matchWrap())
 
@@ -104,40 +93,10 @@ class ContentsPanel(
         dialog.show()
     }
 
-    private val pills = ArrayList<View>()
-    private var highlighted = -1
-
-    /**
-     * Troca a aba marcada: a pílula da nova cresce a partir do centro e a da antiga encolhe e
-     * some (como na barra de baixo da tela inicial); as cores dos textos passam suavemente.
-     */
     private fun highlight(i: Int) {
-        if (i == highlighted) return
-        val old = highlighted
-        highlighted = i
-        val animate = old >= 0
-        pills.forEachIndexed { k, pill ->
-            pill.animate().cancel()
-            when {
-                k == i && animate -> {
-                    pill.scaleX = 0.6f; pill.alpha = 0f
-                    pill.animate().scaleX(1f).alpha(1f).setDuration(220)
-                        .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-                }
-                k == old -> pill.animate().scaleX(0.6f).alpha(0f).setDuration(180)
-                    .setInterpolator(android.view.animation.AccelerateInterpolator()).start()
-                else -> { pill.scaleX = 1f; pill.alpha = if (k == i) 1f else 0f }
-            }
-        }
         tabViews.forEachIndexed { k, v ->
-            val to = if (k == i) colors.onSecondaryContainer else colors.onSurfaceVariant
-            if (!animate || (k != i && k != old)) { v.setTextColor(to); return@forEachIndexed }
-            val from = v.currentTextColor
-            android.animation.ValueAnimator.ofArgb(from, to).apply {
-                duration = 200
-                addUpdateListener { v.setTextColor(it.animatedValue as Int) }
-                start()
-            }
+            v.setTextColor(if (k == i) colors.onSecondaryContainer else colors.onSurfaceVariant)
+            v.background = if (k == i) roundRect(colors.secondaryContainer, activity.dpf(20)) else null
         }
     }
 
