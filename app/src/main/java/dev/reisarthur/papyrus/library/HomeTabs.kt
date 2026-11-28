@@ -578,24 +578,6 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
         }
     }
 
-    override fun saveScroll(): Any = view.scrollY to carousels().map { it.scrollX }
-
-    override fun restoreScroll(state: Any?) {
-        val (y, xs) = state as? Pair<*, *> ?: return
-        view.post {
-            view.scrollTo(0, y as Int)
-            carousels().forEachIndexed { i, c -> ((xs as List<*>).getOrNull(i) as? Int)?.let { c.scrollTo(it, 0) } }
-        }
-    }
-
-    private fun carousels(): List<View> = (0 until content.childCount).mapNotNull { i ->
-        (content.getChildAt(i) as? ViewGroup)?.let { box -> (0 until box.childCount).map(box::getChildAt).firstOrNull { it is HorizontalScrollView } }
-    }
-
-    /** Uma estante: nome + quantidade + ⋮, e um carrossel de capas. */
-    /** Livro "aberto" de cada estante (o primeiro, até o usuário tocar em outro). */
-    private val openBook = HashMap<Long, Long>()
-
     private fun section(shelf: Shelf, books: List<Book>): View {
         // cada estante num cartão um tom mais claro que o fundo
         val box = activity.vertical().apply {
@@ -625,157 +607,15 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
                 setPadding(activity.dp(20), activity.dp(8), activity.dp(20), activity.dp(8))
             })
         } else {
-            box.addView(ShelfGallery(shelf, books).view)
+            box.addView(strip(shelf.id, books))
         }
         return box
     }
 
-    /**
-     * Estante em "sanfona": um livro aberto (capa larga, com título, autor e o botão de ler) e os
-     * outros como faixas estreitas arredondadas. Tocar numa faixa abre aquele livro e fecha o
-     * anterior, os dois mudando de largura juntos.
-     */
-    private inner class ShelfGallery(private val shelf: Shelf, private val books: List<Book>) {
-        private val narrow = activity.dp(56)
-        private val gap = activity.dp(8)
-        private val height = activity.dp(240)
-        private val radius = activity.dpf(28) // numa faixa de 56dp vira ponta totalmente redonda
-        private var openWidth = 0
-        private val cards = ArrayList<FrameLayout>()
-        private val overlays = ArrayList<View>()
-        private var open = books.indexOfFirst { it.id == openBook[shelf.id] }.coerceAtLeast(0)
-        private var anim: android.animation.ValueAnimator? = null
-        private val row = activity.horizontal().apply { setPadding(activity.dp(16), 0, activity.dp(16), 0) }
-        val view = object : HorizontalScrollView(activity) {
-            // a largura do aberto depende do espaço real da estante: recalcula quando ele é conhecido
-            override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-                super.onSizeChanged(w, h, oldw, oldh)
-                if (w != oldw) post { fitTo(w) }
-            }
-        }.noScrollbars().apply {
-            overScrollMode = View.OVER_SCROLL_ALWAYS
-            clipToPadding = false
-            addView(row)
-        }
-
-        init {
-            fitTo(activity.resources.displayMetrics.widthPixels - activity.dp(24)) // estimativa até medir
-            books.forEachIndexed { i, book -> row.addView(card(i, book)) }
-        }
-
-        /**
-         * O livro aberto ocupa o que sobra da largura (como no exemplo); com muitos livros, a
-         * estante rola para o lado e o aberto fica com metade do espaço.
-         */
-        private fun fitTo(width: Int) {
-            val available = width - row.paddingLeft - row.paddingRight
-            val w = maxOf(available - (books.size - 1) * (narrow + gap), (available * 0.5f).toInt())
-            if (w == openWidth) return
-            openWidth = w
-            cards.forEachIndexed { i, c ->
-                if (i == open) setWidth(i, w)
-                overlays[i].layoutParams = overlays[i].layoutParams.apply { this.width = w }
-            }
-        }
-
-        private fun card(i: Int, book: Book): FrameLayout {
-            // cantos também na própria capa e no escurecido: ficam redondos em qualquer desenho
-            val cover = host.covers.newView(radius, colors.surfaceContainerHighest)
-            host.covers.bind(cover, book)
-            val overlay = overlay(book)
-            val card = FrameLayout(activity).apply {
-                outlineProvider = object : android.view.ViewOutlineProvider() {
-                    override fun getOutline(view: View, outline: android.graphics.Outline) =
-                        outline.setRoundRect(0, 0, view.width, view.height, radius)
-                }
-                clipToOutline = true
-                addView(cover, FrameLayout.LayoutParams(-1, -1))
-                // largura fixa: o texto não se reorganiza enquanto o cartão abre/fecha (só é recortado)
-                addView(overlay, FrameLayout.LayoutParams(openWidth, -1))
-                foreground = android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(0x33FFFFFF), null, roundRect(Color.WHITE, radius))
-                contentDescription = book.title
-                setOnClickListener { if (i == open) host.openBook(book) else openAt(i) }
-                setOnLongClickListener { host.bookOptions(book); true }
-            }
-            overlay.alpha = if (i == open) 1f else 0f
-            cards += card
-            overlays += overlay
-            card.layoutParams = LinearLayout.LayoutParams(if (i == open) openWidth else narrow, height).apply {
-                if (i < books.lastIndex) marginEnd = gap
-            }
-            return card
-        }
-
-        /** Título, autor e o botão redondo de abrir, sobre um escurecido na parte de baixo da capa. */
-        private fun overlay(book: Book): View = FrameLayout(activity).apply {
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(0xCC000000.toInt(), 0x66000000, 0x00000000),
-            ).apply { cornerRadius = radius }
-            val texts = activity.vertical().apply {
-                addView(activity.text(book.title, 20f, Color.WHITE).apply {
-                    typeface = android.graphics.Typeface.DEFAULT_BOLD
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
-                })
-                if (book.author.isNotBlank()) addView(activity.text(book.author, 13f, 0xE6FFFFFF.toInt()).apply {
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
-                    setPadding(0, activity.dp(4), 0, 0)
-                })
-            }
-            addView(texts, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
-                setMargins(activity.dp(20), 0, activity.dp(76), activity.dp(20))
-            })
-            addView(ImageView(activity).apply {
-                setImageResource(R.drawable.ic_arrow_forward)
-                setColorFilter(0xFF1D1B20.toInt())
-                setPadding(activity.dp(11), activity.dp(11), activity.dp(11), activity.dp(11))
-                ripple(0x33000000, oval(Color.WHITE))
-                contentDescription = "Ler ${book.title}"
-                setOnClickListener { host.openBook(book) }
-            }, FrameLayout.LayoutParams(activity.dp(46), activity.dp(46), Gravity.BOTTOM or Gravity.END).apply {
-                setMargins(0, 0, activity.dp(18), activity.dp(18))
-            })
-        }
-
-        private fun openAt(i: Int) {
-            anim?.end()
-            val old = open
-            open = i
-            openBook[shelf.id] = books[i].id
-            anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 380
-                interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
-                addUpdateListener { a ->
-                    val t = a.animatedValue as Float
-                    setWidth(i, narrow + ((openWidth - narrow) * t).toInt())
-                    setWidth(old, openWidth - ((openWidth - narrow) * t).toInt())
-                    // o texto do antigo some na primeira metade; o do novo aparece na segunda
-                    overlays[old].alpha = (1f - t * 2f).coerceIn(0f, 1f)
-                    overlays[i].alpha = (t * 2f - 1f).coerceIn(0f, 1f)
-                    keepVisible(i)
-                }
-                start()
-            }
-        }
-
-        private fun setWidth(i: Int, w: Int) {
-            val lp = cards[i].layoutParams
-            if (lp.width != w) { lp.width = w; cards[i].layoutParams = lp }
-        }
-
-        /** Se o livro aberto ficou para fora da tela, a estante rola até ele. */
-        private fun keepVisible(i: Int) {
-            val c = cards[i]
-            val left = c.left + 0
-            val right = left + c.layoutParams.width
-            val x = view.scrollX
-            if (left - row.paddingLeft < x) view.scrollTo(left - row.paddingLeft, 0)
-            else if (right + row.paddingRight > x + view.width) view.scrollTo(right + row.paddingRight - view.width, 0)
-        }
-    }
+    /** Estante em "sanfona" ligada à rolagem (ver [ShelfStrip]). */
+    private fun strip(shelfId: Long, books: List<Book>) = ShelfStrip(activity, shelfId, books.map { book ->
+        ShelfStrip.Item(book.title, bindCover = { v -> host.covers.bind(v, book) }, onOpen = { host.openBook(book) }, onOptions = { host.bookOptions(book) })
+    }) { radius -> host.covers.newView(radius, colors.surfaceContainerHighest) }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -803,8 +643,12 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
 
         addView(card("Biblioteca").apply {
             addView(outlinedField("Pasta de livros", folderPath) { host.pickFolder() })
-            addView(tonalButton("Atualizar biblioteca") { host.rescan() },
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(16) })
+            // "Selecionar pasta" e "Atualizar biblioteca" lado a lado, dividindo a largura
+            addView(activity.horizontal().apply {
+                addView(tonalButton("Selecionar pasta") { host.pickFolder() },
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = activity.dp(8) })
+                addView(tonalButton("Atualizar biblioteca") { host.rescan() }, LinearLayout.LayoutParams(0, -2, 1f))
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(16) })
         })
 
         addView(card("Dados").apply {
@@ -872,7 +716,10 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
     private fun tonalButton(label: String, onClick: () -> Unit) = activity.text(label, 15f, colors.onSecondaryContainer).apply {
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         gravity = Gravity.CENTER
-        setPadding(activity.dp(24), activity.dp(18), activity.dp(24), activity.dp(18))
+        setPadding(activity.dp(12), activity.dp(18), activity.dp(12), activity.dp(18))
+        // dois botões dividindo a largura: o texto diminui um pouco em vez de quebrar a linha
+        maxLines = 1
+        setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         ripple(colors.stateLayer(colors.onSecondaryContainer), roundRect(colors.secondaryContainer, activity.dpf(28)))
         setOnClickListener { onClick() }
     }

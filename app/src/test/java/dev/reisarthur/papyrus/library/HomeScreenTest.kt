@@ -2,6 +2,7 @@ package dev.reisarthur.papyrus.library
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -103,6 +104,25 @@ class HomeScreenTest {
         assertTrue(!Prefs.sortAscending)
         dir.first().performClick()
 
+        // estante em sanfona: arrastar para a esquerda abre o próximo livro e fecha o primeiro
+        findText(root, "Estantes").last().let { tap(it.parent as View) }
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        Thread.sleep(300)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val strip = findStrip(root)!!
+        val before0 = strip.getChildAt(0).width
+        val s0 = android.os.SystemClock.uptimeMillis()
+        val sy = strip.height / 2f
+        strip.dispatchTouchEvent(MotionEvent.obtain(s0, s0, MotionEvent.ACTION_DOWN, strip.width * 0.8f, sy, 0))
+        for (k in 1..10) strip.dispatchTouchEvent(MotionEvent.obtain(s0, s0 + k * 16L, MotionEvent.ACTION_MOVE, strip.width * 0.8f - k * 40f, sy, 0))
+        strip.dispatchTouchEvent(MotionEvent.obtain(s0, s0 + 400, MotionEvent.ACTION_UP, strip.width * 0.8f - 400f, sy, 0))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        Thread.sleep(700)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        capture(root, "estante-arrastada")
+        assertTrue("o primeiro livro devia fechar", strip.getChildAt(0).width < before0)
+        assertTrue("outro livro devia abrir", (1 until strip.childCount).any { strip.getChildAt(it).width > strip.getChildAt(0).width })
+
         // diálogo "Adicionar à estante"
         activity.chooseShelf(dev.reisarthur.papyrus.data.Database.instance.books().first { it.title == "O Cortiço" })
         shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -185,6 +205,9 @@ class HomeScreenTest {
         v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0))
         v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 50, android.view.MotionEvent.ACTION_UP, x, y, 0))
     }
+
+    private fun findStrip(v: View): ShelfStrip? =
+        v as? ShelfStrip ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { findStrip(g.getChildAt(it)) } }
 
     private fun findSwitch(v: View): dev.reisarthur.papyrus.ui.M3Switch? =
         v as? dev.reisarthur.papyrus.ui.M3Switch ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { findSwitch(g.getChildAt(it)) } }
