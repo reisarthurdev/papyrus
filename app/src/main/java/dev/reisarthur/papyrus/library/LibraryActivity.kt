@@ -361,6 +361,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             } else {
                 item.pill.alpha = 1f
             }
+            showLabel(item, active, animate = changed && (active || i == old))
             val iconColor = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant
             val labelColor = if (active) colors.onSurface else colors.onSurfaceVariant
             if (changed && (i == old || active)) fadeColors(item, iconColor, labelColor)
@@ -497,6 +498,31 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         incoming.animate().translationX(0f).setDuration(TITLE_MS).setInterpolator(EMPHASIZED).start()
         title = incoming
         spareTitle = outgoing
+    }
+
+    /**
+     * Só a aba atual mostra o nome. Nas outras o ícone fica centralizado no botão; ao ser
+     * escolhida, o ícone sobe um pouco abrindo espaço e o nome aparece embaixo; ao sair, o nome
+     * some e o ícone desce de volta. O nome continua ocupando o lugar (invisível): a barra não
+     * muda de altura.
+     */
+    private fun showLabel(item: NavItem, show: Boolean, animate: Boolean) {
+        val icon = item.pill.parent as View
+        val shift = (if (item.label.height > 0) item.label.height + dp(4) else dp(20)) / 2f
+        val iconY = if (show) 0f else shift
+        val labelAlpha = if (show) 1f else 0f
+        val labelY = if (show) 0f else -dpf(6)
+        icon.animate().cancel(); item.label.animate().cancel()
+        if (!animate) {
+            icon.translationY = iconY
+            item.label.alpha = labelAlpha
+            item.label.translationY = labelY
+            return
+        }
+        icon.animate().translationY(iconY).setDuration(260).setInterpolator(EMPHASIZED).start()
+        // o nome entra um instante depois de o ícone começar a subir, e sai antes de ele descer
+        item.label.animate().alpha(labelAlpha).translationY(labelY)
+            .setStartDelay(if (show) 60 else 0).setDuration(if (show) 200 else 120).start()
     }
 
     /** Ícone e texto de um botão da barra de baixo mudam de cor suavemente (entrando e saindo). */
@@ -643,7 +669,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         } else if (LibraryManager.status != null) {
             "Procurando livros…"
         } else {
-            "Nenhum PDF, EPUB ou TXT encontrado nessa pasta.\nCopie seus livros para lá e toque em Atualizar biblioteca nas Configurações."
+            "Nenhum PDF, EPUB ou TXT encontrado nessa pasta.\nCopie seus livros para lá e toque em Reescanear nas Configurações."
         }
     }
 

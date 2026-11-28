@@ -668,11 +668,11 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
 
         addView(card("Biblioteca").apply {
             addView(outlinedField("Pasta de livros", folderPath) { host.pickFolder() })
-            // "Selecionar pasta" e "Atualizar biblioteca" lado a lado, dividindo a largura
+            // "Selecionar pasta" e "Reescanear" lado a lado, dividindo a largura
             addView(activity.horizontal().apply {
                 addView(tonalButton("Selecionar pasta") { host.pickFolder() },
                     LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = activity.dp(8) })
-                addView(tonalButton("Atualizar biblioteca") { host.rescan() }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(tonalButton("Reescanear") { host.rescan() }, LinearLayout.LayoutParams(0, -2, 1f))
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(16) })
         })
 

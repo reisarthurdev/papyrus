@@ -191,7 +191,7 @@ class HomeScreenTest {
         assertTrue(texts[0].contains("Continuar lendo") && texts[0].contains("Dom Casmurro") && texts[0].contains("Todos os livros") && texts[0].contains("7.0%"))
         assertTrue(texts[1].contains("Filosofia") && !texts[1].contains("Sem estante"))
         assertTrue(!texts.any { it.contains("Notas") }) // a aba Notas não existe mais
-        assertTrue(texts[2].contains("Aparência") && texts[2].contains("Atualizar biblioteca") && texts[2].contains("Exportar dados") && texts[2].contains("Pasta de livros"))
+        assertTrue(texts[2].contains("Aparência") && texts[2].contains("Reescanear") && texts[2].contains("Exportar dados") && texts[2].contains("Pasta de livros"))
     }
 
     /** Mede, desenha (salva PNG se PAPYRUS_DEBUG_DIR existir) e devolve os textos visíveis. */
