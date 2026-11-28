@@ -97,6 +97,14 @@ internal fun View.restartMarquees() {
  */
 private class MarqueeText(context: Context) : TextView(context) {
     override fun isFocused() = true
+
+    /**
+     * O TextView para o letreiro quando a janela perde o foco (um menu ou diálogo abrindo por
+     * cima) e o recomeça do zero quando volta. Aqui ele segue deslizando como se nada tivesse
+     * acontecido. (Este texto só exibe: não há cursor nem seleção para atualizar.)
+     */
+    @android.annotation.SuppressLint("MissingSuperCall")
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) = Unit
 }
 
 /** Uma aba da tela inicial: a view é criada uma vez e atualizada a cada [bind]. */
