@@ -55,6 +55,7 @@ class TxtImporter(private val txtFile: File, private val outDir: File, private v
         }
         if (saved == 0) error("Nenhum texto no arquivo")
         TocIO.save(File(outDir, "toc.json"), toc)
+        File(outDir, EpubFormatter.FORMAT_MARKER).writeText("ok")
         // sem capa: a biblioteca gera uma com o título
         return ImportResult(displayName.substringBeforeLast('.'), "", saved)
     }

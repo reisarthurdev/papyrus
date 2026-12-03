@@ -11,6 +11,8 @@ class CssHints {
     private val center = HashSet<String>()
     private val right = HashSet<String>()
     private val smallCaps = HashSet<String>()
+    /** Classes que transformam um bloco (p, div…) em elemento de linha (display: inline…). */
+    private val inline = HashSet<String>()
 
     fun addStylesheet(css: String) {
         val clean = css.replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
@@ -26,6 +28,7 @@ class CssHints {
             if (ALIGN_CENTER.containsMatchIn(decl)) center += classes
             if (ALIGN_RIGHT.containsMatchIn(decl)) right += classes
             if (decl.contains("small-caps")) smallCaps += classes
+            if (INLINE_DISPLAY.containsMatchIn(decl)) inline += classes
         }
     }
 
@@ -45,6 +48,15 @@ class CssHints {
         return s
     }
 
+    /**
+     * Bloco que o CSS do livro põe na mesma linha do texto vizinho: créditos e fichas técnicas
+     * costumam ser "<p>Composição</p><p>|</p><p>Fulano</p>" com display: inline, para ficarem
+     * "Composição | Fulano". Sem isso, cada pedaço virava um parágrafo próprio.
+     */
+    fun isInline(classAttr: String?, styleAttr: String?): Boolean =
+        styleAttr?.lowercase()?.let { INLINE_DISPLAY.containsMatchIn(it) } == true ||
+            classAttr?.split(Regex("\\s+"))?.any { it in inline } == true
+
     /** Alinhamento indicado por classe, atributo align ou style. */
     fun alignment(classAttr: String?, styleAttr: String?, alignAttr: String?): Block.Kind? {
         val st = styleAttr?.lowercase().orEmpty()
@@ -63,5 +75,7 @@ class CssHints {
         val ALIGN_CENTER = Regex("text-align\\s*:\\s*center")
         val ALIGN_RIGHT = Regex("text-align\\s*:\\s*(right|end)")
         val BOLD_DECL = Regex("font-weight\\s*:\\s*(bold|bolder|[6-9]00)")
+        // (float fica de fora: é usado em caixas laterais, que continuam sendo parágrafos)
+        val INLINE_DISPLAY = Regex("display\\s*:\\s*(inline|inline-block|table-cell)\\b")
     }
 }

@@ -20,7 +20,8 @@ class EpubFormatter(
     private var runStyle = 0
 
     /** Pilha de elementos abertos: nome + estilo herdado + tipo de bloco. */
-    private data class Frame(val name: String, val style: Int, val kind: Block.Kind?)
+    /** [inline]: um bloco (p, div…) que o CSS do livro mostra na mesma linha dos vizinhos. */
+    private data class Frame(val name: String, val style: Int, val kind: Block.Kind?, val inline: Boolean = false)
     private val stack = ArrayList<Frame>()
     private var skipDepth = 0
     private var pendingFlags = 0
@@ -106,13 +107,17 @@ class EpubFormatter(
             "center" -> Block.Kind.CENTER
             else -> null
         }
-        if (name in BLOCK) {
+        val inline = name in BLOCK && kind == null && css.isInline(t.attrs["class"], t.attrs["style"])
+        if (inline) {
+            // fica no mesmo parágrafo, separado do pedaço anterior por um espaço
+            appendText(" ")
+        } else if (name in BLOCK) {
             flushParagraph()
             if (kind == null || kind == Block.Kind.QUOTE) {
                 css.alignment(t.attrs["class"], t.attrs["style"], t.attrs["align"])?.let { kind = it }
             }
         }
-        stack.add(Frame(name, style, kind))
+        stack.add(Frame(name, style, kind, inline))
     }
 
     private fun onEnd(name: String) {
@@ -122,7 +127,7 @@ class EpubFormatter(
         }
         val idx = stack.indexOfLast { it.name == name }
         if (idx < 0) return
-        if (name in BLOCK) flushParagraph() else flushRun()
+        if (name in BLOCK && !stack[idx].inline) flushParagraph() else { flushRun(); if (stack[idx].inline) appendText(" ") }
         while (stack.size > idx) stack.removeAt(stack.lastIndex)
         // células de tabela viram texto separado por barra
         if (name == "td" || name == "th") appendText(" | ")
@@ -221,10 +226,30 @@ class EpubFormatter(
                 blocks.add(Block.Para(listOf(Run(line.ifEmpty { " " }, Style.MONO)), kind, Block.NO_INDENT or Block.TIGHT))
             }
         } else {
-            blocks.add(Block.Para(trimmed, kind, pendingFlags or extraFlags))
+            val previous = blocks.lastOrNull() as? Block.Para
+            val text = trimmed.joinToString("") { it.text }.trim()
+            when {
+                // parágrafo que é só um "|" entre dois outros (fichas técnicas: "Composição",
+                // "|", "Fulano"): vira separador dentro de uma linha só, "Composição | Fulano"
+                previous != null && text in DIVIDERS -> {
+                    blocks[blocks.lastIndex] = previous.copy(runs = previous.runs + Run(" $text ", 0))
+                    joinNext = true
+                }
+                joinNext && previous != null -> {
+                    blocks[blocks.lastIndex] = Block.Para(previous.runs + trimmed, Block.Kind.BODY, previous.flags or Block.NO_INDENT)
+                    joinNext = false
+                }
+                else -> {
+                    joinNext = false
+                    blocks.add(Block.Para(trimmed, kind, pendingFlags or extraFlags))
+                }
+            }
         }
         pendingFlags = 0
     }
+
+    /** O último parágrafo terminou num separador "|": o próximo continua na mesma linha. */
+    private var joinNext = false
 
     private fun trimRuns(src: List<Run>): List<Run> {
         val list = src.filter { it.text.isNotEmpty() }.toMutableList()
@@ -238,14 +263,22 @@ class EpubFormatter(
         return list.filter { it.text.isNotEmpty() }
     }
 
-    private companion object {
-        const val INVISIBLE = "\u00AD\u200B\uFEFF\u200C\u200D\u2060"
-        const val SENTENCE_END = ".!?…\"”»"
-        const val DIALOGUE_START = "—–-\"“«"
-        val HEADINGS = setOf(Block.Kind.H1, Block.Kind.H2, Block.Kind.H3)
-        val SKIP = setOf("script", "style", "head", "title", "noscript", "math", "nav", "rt", "rp")
-        val VOID = setOf("br", "hr", "img", "meta", "link", "input", "col", "area", "base", "wbr", "source")
-        val BLOCK = setOf(
+    companion object {
+        /**
+         * Marca gravada junto do livro formatado. Muda quando o formatador muda de um jeito que
+         * pede refazer os livros já importados (v2: blocos "display: inline" do CSS).
+         */
+        const val FORMAT_MARKER = "epub.v2"
+
+        /** Parágrafos que são só um separador de ficha técnica. */
+        private val DIVIDERS = setOf("|", "│", "¦")
+        private const val INVISIBLE = "\u00AD\u200B\uFEFF\u200C\u200D\u2060"
+        private const val SENTENCE_END = ".!?…\"”»"
+        private const val DIALOGUE_START = "—–-\"“«"
+        private val HEADINGS = setOf(Block.Kind.H1, Block.Kind.H2, Block.Kind.H3)
+        private val SKIP = setOf("script", "style", "head", "title", "noscript", "math", "nav", "rt", "rp")
+        private val VOID = setOf("br", "hr", "img", "meta", "link", "input", "col", "area", "base", "wbr", "source")
+        private val BLOCK = setOf(
             "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "pre", "section",
             "article", "header", "footer", "figure", "figcaption", "table", "tr", "dd", "dt", "ul", "ol",
             "center", "aside", "main", "dl", "caption", "address", "body", "svg",

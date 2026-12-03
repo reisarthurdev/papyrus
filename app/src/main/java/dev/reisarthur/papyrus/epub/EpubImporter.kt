@@ -63,6 +63,7 @@ class EpubImporter(private val epubFile: File, private val outDir: File, private
 
             val toc = readToc(opf, manifest, chapters, chapterIndexByPath, anchorBlocks)
             TocIO.save(File(outDir, "toc.json"), toc)
+            File(outDir, EpubFormatter.FORMAT_MARKER).writeText("ok")
             extractCover(meta.coverId, manifest, spine)
             return ImportResult(meta.title, meta.author, chapters.size)
         }

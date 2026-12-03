@@ -104,6 +104,10 @@ object LibraryManager {
                 existing.format == BookFormat.PDF && existing.status == BookStatus.READY &&
                     needsPdfReimport(BookFiles.dir(context.filesDir, existing.id)) ->
                     toImport += existing.id to f
+                // EPUB/TXT formatado por uma versão antiga do formatador (parágrafos): refaz uma vez
+                existing.format != BookFormat.PDF && existing.status == BookStatus.READY &&
+                    !File(BookFiles.dir(context.filesDir, existing.id), dev.reisarthur.papyrus.epub.EpubFormatter.FORMAT_MARKER).exists() ->
+                    toImport += existing.id to f
             }
         }
         // Livros que sumiram da pasta ficam ocultos (as notas são preservadas caso o arquivo volte).
@@ -212,7 +216,9 @@ object LibraryManager {
         db.setStatus(id, BookStatus.IMPORTING) // ninguém abre o livro enquanto os arquivos são refeitos
         val outDir = BookFiles.dir(context.filesDir, id)
         // marcações de um PDF já importado: o texto novo pode ter outros índices (ver PdfAnchors)
-        val anchors = if (formatOf(name) == BookFormat.PDF) runCatching { PdfAnchors.capture(outDir, id) }.getOrNull() else null
+        // (PDF: texto extraído; EPUB/TXT: capítulos formatados)
+        val reader = if (formatOf(name) == BookFormat.PDF) PdfAnchors.PDF else PdfAnchors.CHAPTERS
+        val anchors = runCatching { PdfAnchors.capture(outDir, id, reader) }.getOrNull()
         // a capa antiga fica até a nova ser gerada: a lista nunca mostra a capa provisória num livro já conhecido
         outDir.listFiles()?.filter { it.name != "cover.jpg" }?.forEach { it.deleteRecursively() }
         val tmp = File(context.cacheDir, "import_${id}." + name.substringAfterLast('.', "bin"))
