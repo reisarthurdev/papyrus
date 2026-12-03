@@ -176,6 +176,16 @@ class HomeScreenTest {
         assertTrue(first.getJSONArray("annotations").getJSONObject(0).getString("note").startsWith("Sócrates"))
         assertTrue(!json.getJSONObject("settings").has("tree"))
 
+        // importação: apagar a nota e tirar o livro da estante, importar o backup, tudo volta
+        // (e importar de novo não duplica nada)
+        db.annotations(ids[0]).forEach { db.deleteAnnotation(it.id) }
+        db.setShelves(ids[0], emptySet())
+        val result = dev.reisarthur.papyrus.data.Backup.import(db, org.json.JSONObject(json.toString()))
+        assertEquals(1, result.notes)
+        assertTrue(db.annotations(ids[0]).single().note.startsWith("Sócrates"))
+        assertTrue(db.shelvesOfBooks()[ids[0]].orEmpty().isNotEmpty())
+        assertEquals(0, dev.reisarthur.papyrus.data.Backup.import(db, org.json.JSONObject(json.toString())).notes)
+
         // deslizar o dedo para a esquerda no meio da Biblioteca leva para Estantes
         findText(root, "Biblioteca").last().let { tap(it.parent as View) }
         shadowOf(android.os.Looper.getMainLooper()).idle()

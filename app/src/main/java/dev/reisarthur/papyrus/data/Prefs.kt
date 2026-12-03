@@ -42,7 +42,58 @@ object Prefs {
         set(v) = sp.edit().putBoolean("sortAscending", v).apply()
 
     /** Todas as preferências, para a exportação (sem a pasta: ela só vale neste aparelho). */
-    fun exportable(): Map<String, Any?> = sp.all.filterKeys { it != "tree" }
+    /**
+     * Preferências para o backup, com o tipo de cada uma ("int", "float"…): no JSON um 18f e um
+     * 18 viram o mesmo número, e na volta o tipo errado quebraria a leitura. A pasta ("tree") fica
+     * de fora: é uma permissão deste aparelho.
+     */
+    fun exportTyped(): org.json.JSONObject = org.json.JSONObject().apply {
+        for ((key, value) in sp.all) {
+            if (key == "tree" || value == null) continue
+            val type = when (value) {
+                is Boolean -> "bool"; is Int -> "int"; is Long -> "long"; is Float -> "float"; is String -> "string"
+                else -> continue // (conjuntos de texto: o app não usa)
+            }
+            put(key, org.json.JSONObject().put("type", type).put("value", value))
+        }
+    }
+
+    /**
+     * Grava preferências vindas de um backup. [renameKey] troca chaves por livro ("theme_12")
+     * para o id do livro neste aparelho, ou devolve null para pular a chave.
+     */
+    fun importTyped(json: org.json.JSONObject, renameKey: (String) -> String?) {
+        val e = sp.edit()
+        for (key in json.keys()) {
+            if (key == "tree") continue
+            val target = renameKey(key) ?: continue
+            val entry = json.optJSONObject(key)
+            if (entry != null) when (entry.optString("type")) {
+                "bool" -> e.putBoolean(target, entry.getBoolean("value"))
+                "int" -> e.putInt(target, entry.getInt("value"))
+                "long" -> e.putLong(target, entry.getLong("value"))
+                "float" -> e.putFloat(target, entry.getDouble("value").toFloat())
+                "string" -> e.putString(target, entry.getString("value"))
+            } else {
+                // backup antigo (sem tipo): usa o tipo do valor atual, se houver
+                val raw = json.get(key)
+                when (val current = sp.all[target]) {
+                    is Boolean -> e.putBoolean(target, raw as? Boolean ?: current)
+                    is Float -> e.putFloat(target, (raw as? Number)?.toFloat() ?: current)
+                    is Long -> e.putLong(target, (raw as? Number)?.toLong() ?: current)
+                    is Int -> e.putInt(target, (raw as? Number)?.toInt() ?: current)
+                    else -> when (raw) {
+                        is Boolean -> e.putBoolean(target, raw)
+                        is Int -> e.putInt(target, raw)
+                        is Long -> e.putLong(target, raw)
+                        is Number -> e.putFloat(target, raw.toFloat())
+                        is String -> e.putString(target, raw)
+                    }
+                }
+            }
+        }
+        e.apply()
+    }
 
     /** Livro aberto no leitor agora (-1 = nenhum). O tema é lembrado por livro. */
     var openBookId: Long = -1

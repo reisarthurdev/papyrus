@@ -67,6 +67,7 @@ interface HomeHost {
     /** Durante a troca de tema: o tema que os botões mostravam antes (para animar até o novo). */
     val themeShownBefore: Prefs.AppTheme?
     fun exportData()
+    fun importData()
 }
 
 /**
@@ -682,7 +683,12 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
         })
 
         addView(card("Dados").apply {
-            addView(tonalButton("Exportar dados") { host.exportData() }, LinearLayout.LayoutParams(-1, -2))
+            // importar e exportar lado a lado, dividindo a largura
+            addView(activity.horizontal().apply {
+                addView(tonalButton("Importar dados") { host.importData() },
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = activity.dp(8) })
+                addView(tonalButton("Exportar dados") { host.exportData() }, LinearLayout.LayoutParams(0, -2, 1f))
+            }, LinearLayout.LayoutParams(-1, -2))
         })
     }
 

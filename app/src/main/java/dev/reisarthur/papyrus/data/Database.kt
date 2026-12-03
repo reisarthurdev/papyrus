@@ -151,12 +151,12 @@ class Database private constructor(context: Context) :
     fun setStatus(id: Long, status: BookStatus) =
         update(id, ContentValues().apply { put("status", status.ordinal) })
 
-    fun saveProgress(id: Long, at: Locator, progress: Float) {
+    fun saveProgress(id: Long, at: Locator, progress: Float, openedAt: Long = System.currentTimeMillis()) {
         update(id, ContentValues().apply {
             put("last_section", at.section)
             put("last_offset", at.offset)
             put("progress", progress)
-            put("last_opened", System.currentTimeMillis())
+            put("last_opened", openedAt)
         })
     }
 

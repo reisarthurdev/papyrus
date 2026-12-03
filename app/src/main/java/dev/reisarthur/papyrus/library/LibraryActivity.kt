@@ -332,12 +332,12 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         if (changed) closeSearch()
         current = index
         if (changed && (old == 0 || index == 0)) {
-            slideAlong(searchButton, entering = index == 0, direction)
+            swapSearchIcon(entering = index == 0, direction)
         } else {
             // invisível (não "sumida"): a barra não muda de altura entre as abas
             searchButton.visibility = if (index == 0 && !searching) View.VISIBLE else View.INVISIBLE
         }
-        if (changed && (old == SHELVES || index == SHELVES)) slideAlong(addShelfButton, entering = index == SHELVES, direction)
+        if (changed && (old == SHELVES || index == SHELVES)) swapAddButton(entering = index == SHELVES)
         else addShelfButton.visibility = if (index == SHELVES) View.VISIBLE else View.INVISIBLE
         if (changed) slideTitle(TAB_TITLES[index], direction) else title.text = TAB_TITLES[index]
         if (changed) tabs[index].view.restartMarquees()
@@ -481,23 +481,36 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
     }
 
     /**
-     * Troca o título deslizando para o mesmo lado das páginas, sem fade: indo para a aba da
-     * direita, o título atual sai pela esquerda enquanto o novo entra pela direita (e vice-versa).
+     * Troca do título no padrão "eixo compartilhado" (shared axis X) do Material 3: o título atual
+     * anda um pouco para o lado e some rápido; o novo vem do outro lado, um pouco depois, e
+     * assenta devagar. Nunca aparecem os dois de uma vez nem atravessam a tela inteira.
      */
     private fun slideTitle(text: String, direction: Int) {
-        val distance = titleBar.width.toFloat().takeIf { it > 0 } ?: resources.displayMetrics.widthPixels.toFloat()
         val outgoing = title
         val incoming = spareTitle
-        outgoing.animate().cancel(); incoming.animate().cancel()
         incoming.text = text
-        incoming.alpha = 1f // (trocar de aba fecha a busca, então o título volta a aparecer)
-        incoming.translationX = distance * direction
-        incoming.visibility = View.VISIBLE
-        outgoing.animate().translationX(-distance * direction).setDuration(TITLE_MS).setInterpolator(EMPHASIZED)
-            .withEndAction { outgoing.visibility = View.INVISIBLE; outgoing.translationX = 0f }.start()
-        incoming.animate().translationX(0f).setDuration(TITLE_MS).setInterpolator(EMPHASIZED).start()
+        sharedAxisOut(outgoing, direction)
+        sharedAxisIn(incoming, direction)
         title = incoming
         spareTitle = outgoing
+    }
+
+    /** Saída do eixo compartilhado: ~30dp para o lado, sumindo em 90ms. */
+    private fun sharedAxisOut(v: View, direction: Int) {
+        v.animate().cancel()
+        v.animate().translationX(-AXIS_SHIFT_DP * resources.displayMetrics.density * direction).alpha(0f)
+            .setStartDelay(0).setDuration(90).setInterpolator(android.view.animation.AccelerateInterpolator())
+            .withEndAction { v.visibility = View.INVISIBLE; v.translationX = 0f }.start()
+    }
+
+    /** Entrada do eixo compartilhado: vem de ~30dp do outro lado, depois que o antigo saiu. */
+    private fun sharedAxisIn(v: View, direction: Int) {
+        v.animate().cancel()
+        v.visibility = View.VISIBLE
+        v.alpha = 0f
+        v.translationX = AXIS_SHIFT_DP * resources.displayMetrics.density * direction
+        v.animate().translationX(0f).alpha(1f).setStartDelay(90).setDuration(210)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f)).withEndAction(null).start()
     }
 
     /**
@@ -542,21 +555,26 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         }
     }
 
+    /** A lupa fica na barra do título: entra e sai junto com ele, no mesmo eixo compartilhado. */
+    private fun swapSearchIcon(entering: Boolean, direction: Int) =
+        if (entering) sharedAxisIn(searchButton, direction) else sharedAxisOut(searchButton, direction)
+
     /**
-     * Botões de uma aba só (a lupa da Biblioteca, o "+" das Estantes) entram e saem junto com o
-     * título, no mesmo deslize.
+     * O "+" das Estantes faz como os botões flutuantes do Material 3: encolhe até sumir ao sair da
+     * aba e cresce do centro ao entrar (não desliza: ele não faz parte do título).
      */
-    private fun slideAlong(button: View, entering: Boolean, direction: Int) {
-        val distance = titleBar.width.toFloat().takeIf { it > 0 } ?: resources.displayMetrics.widthPixels.toFloat()
-        button.animate().cancel()
-        button.alpha = 1f
+    private fun swapAddButton(entering: Boolean) {
+        val b = addShelfButton
+        b.animate().cancel()
         if (entering) {
-            button.visibility = View.VISIBLE
-            button.translationX = distance * direction
-            button.animate().translationX(0f).setStartDelay(0).setDuration(TITLE_MS).setInterpolator(EMPHASIZED).withEndAction(null).start()
+            b.visibility = View.VISIBLE
+            b.scaleX = 0.4f; b.scaleY = 0.4f; b.alpha = 0f
+            b.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(60).setDuration(220).setInterpolator(EMPHASIZED)
+                .withEndAction(null).start()
         } else {
-            button.animate().translationX(-distance * direction).setStartDelay(0).setDuration(TITLE_MS).setInterpolator(EMPHASIZED)
-                .withEndAction { button.visibility = View.INVISIBLE; button.translationX = 0f }.start()
+            b.animate().scaleX(0.4f).scaleY(0.4f).alpha(0f).setStartDelay(0).setDuration(120)
+                .setInterpolator(android.view.animation.AccelerateInterpolator())
+                .withEndAction { b.visibility = View.INVISIBLE; b.scaleX = 1f; b.scaleY = 1f; b.alpha = 1f }.start()
         }
     }
 
@@ -624,6 +642,40 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         }
         @Suppress("DEPRECATION")
         startActivityForResult(intent, REQ_EXPORT)
+    }
+
+    override fun importData() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            // alguns gerenciadores de arquivos não reconhecem .json como JSON
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, REQ_IMPORT)
+    }
+
+    /** Lê o backup em segundo plano, junta aos dados daqui e mostra o que entrou. */
+    private fun readImport(uri: Uri) {
+        Bg.load({
+            val text = contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
+            Backup.import(db, org.json.JSONObject(text))
+        }) { r ->
+            val result = r.getOrNull()
+            if (result == null) {
+                Toast.makeText(this, "Esse arquivo não é um backup do papyrus.", Toast.LENGTH_LONG).show()
+                return@load
+            }
+            val parts = buildList {
+                add(if (result.books == 1) "1 livro" else "${result.books} livros")
+                if (result.notes > 0) add(if (result.notes == 1) "1 nota" else "${result.notes} notas")
+                if (result.bookmarks > 0) add(if (result.bookmarks == 1) "1 marcador" else "${result.bookmarks} marcadores")
+            }
+            val skipped = if (result.missing > 0) " (${result.missing} fora da pasta)" else ""
+            Toast.makeText(this, "Importado: ${parts.joinToString(", ")}$skipped.", Toast.LENGTH_LONG).show()
+            reload()
+            repaint(themeBefore = null) // o tema do app pode ter vindo no backup
+        }
     }
 
     private fun writeExport(uri: Uri) {
@@ -968,13 +1020,16 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
                 LibraryManager.scan(this)
             }
             REQ_EXPORT -> data.data?.let(::writeExport)
+            REQ_IMPORT -> data.data?.let(::readImport)
         }
     }
 
     private companion object {
         const val REQ_FOLDER = 10
         const val REQ_EXPORT = 11
-        const val TITLE_MS = 240L
+        const val REQ_IMPORT = 12
+        /** Distância que título e lupa andam na troca de aba (eixo compartilhado do Material 3). */
+        const val AXIS_SHIFT_DP = 30f
         const val SHELVES = 1
         const val STATUS_DELAY_MS = 400L
         const val STATUS_MIN_MS = 1200L
