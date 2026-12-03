@@ -84,7 +84,9 @@ class ContentsPanel(
         pager.addPage(page(0, Adapter(toc.size) { pos, row -> bindToc(toc[pos], row) }, "Este livro não tem sumário."))
         pager.addPage(page(1, Adapter(bookmarks.size) { pos, row -> bindBookmark(bookmarks[pos], row) },
             "Nenhum marcador ainda."))
-        pager.addPage(page(2, Adapter(annotations.size) { pos, row -> bindAnnotation(annotations[pos], row) },
+        notesAdapter = Adapter(annotations.size) { pos, row -> bindAnnotation(annotations[pos], row) }
+        loadDefinitions()
+        pager.addPage(page(2, notesAdapter!!,
             "Nenhuma nota ainda."))
         pager.onPageSelected = { highlight(it) }
         root.addView(pager, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -200,7 +202,7 @@ class ContentsPanel(
 
     // ---------------- Linhas ----------------
 
-    private class Row(val root: LinearLayout, val stripe: View, val title: TextView, val sub: TextView, val page: TextView)
+    private class Row(val root: LinearLayout, val stripe: View, val title: TextView, val sub: TextView, val definition: TextView, val page: TextView)
 
     private fun newRow(): Row {
         val root = activity.horizontal().apply {
@@ -212,11 +214,20 @@ class ContentsPanel(
         val texts = activity.vertical()
         val title = activity.text("", 15f, colors.text).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END }
         val sub = activity.text("", 13f, colors.secondary).apply { maxLines = 3 }
+        // definição da palavra marcada (só nas notas de uma palavra), num bloco discreto
+        val definition = activity.text("", 13f, colors.secondary).apply {
+            maxLines = 4
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            visibility = View.GONE
+            background = roundRect(colors.surfaceContainerHigh, activity.dpf(10))
+            setPadding(activity.dp(10), activity.dp(8), activity.dp(10), activity.dp(8))
+        }
         texts.addView(title); texts.addView(sub)
+        texts.addView(definition, LinearLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(6) })
         root.addView(texts, weight())
         val page = activity.text("", 13f, colors.secondary).apply { setPadding(activity.dp(16), 0, 0, 0) }
         root.addView(page)
-        return Row(root, stripe, title, sub, page)
+        return Row(root, stripe, title, sub, definition, page)
     }
 
     private fun bindToc(e: TocEntry, r: Row) {
@@ -240,6 +251,46 @@ class ContentsPanel(
         r.page.text = "${page + 1}"
     }
 
+    private var notesAdapter: Adapter? = null
+    /** Definição de cada nota que é uma palavra só (id da nota → texto pronto para mostrar). */
+    private val definitions = HashMap<Long, CharSequence>()
+
+    /**
+     * Nota que marca uma palavra só ganha a definição dela embaixo. A busca no dicionário roda
+     * em segundo plano; a lista aparece na hora e as definições entram quando chegam.
+     */
+    private fun loadDefinitions() {
+        val words = annotations.mapNotNull { a -> singleWord(a.quote)?.let { a.id to it } }
+        if (words.isEmpty()) return
+        dev.reisarthur.papyrus.util.Bg.load({
+            val dict = dev.reisarthur.papyrus.dict.Dictionary(activity)
+            if (dict.isEmpty) emptyMap()
+            else words.mapNotNull { (id, word) -> definitionOf(dict.lookup(word))?.let { id to it } }.toMap()
+        }) { r ->
+            definitions.putAll(r.getOrNull().orEmpty())
+            notesAdapter?.notifyDataSetChanged()
+        }
+    }
+
+    /** "Sócrates," → "Sócrates"; trechos com mais de uma palavra → null. */
+    private fun singleWord(quote: String): String? {
+        val w = TextUtil.cleanQuote(quote).trim { !it.isLetterOrDigit() }
+        return w.takeIf { it.isNotEmpty() && it.none(Char::isWhitespace) && it.any(Char::isLetter) }
+    }
+
+    /** "**casa** — morada; habitação…": a palavra do dicionário em negrito e a 1ª definição. */
+    private fun definitionOf(r: dev.reisarthur.papyrus.dict.LookupResult): CharSequence? {
+        val e = r.entries.firstOrNull() ?: return null
+        val plain = android.text.Html.fromHtml(e.definitionHtml, android.text.Html.FROM_HTML_MODE_COMPACT)
+            .toString().replace(Regex("\\s+"), " ").trim()
+        if (plain.isEmpty()) return null
+        return android.text.SpannableStringBuilder().apply {
+            append(e.headword, android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0)
+            append(" — ")
+            append(plain)
+        }
+    }
+
     private fun bindAnnotation(a: Annotation, r: Row) {
         r.stripe.visibility = View.VISIBLE
         r.stripe.background = roundRect(HighlightColor.fromOrdinal(a.color).solid, activity.dpf(2))
@@ -247,6 +298,9 @@ class ContentsPanel(
         r.title.maxLines = 6 // o trecho todo (ou quase): reticências só nos muito longos
         r.sub.visibility = if (a.note.isBlank()) View.GONE else View.VISIBLE
         r.sub.text = a.note
+        val def = definitions[a.id]
+        r.definition.visibility = if (def == null) View.GONE else View.VISIBLE
+        r.definition.text = def
         r.page.text = "${content.pageOf(a.start) + 1}"
     }
 

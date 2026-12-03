@@ -53,7 +53,8 @@ class ContentsPanelTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val toc = (0 until 5).map { TocEntry("Tópicos de Física 1 - ${it * 100 + 1}a${it * 100 + 100}", 0, Locator(0, it * 100)) }
         val note = Annotation(1, 1, Locator(0, 13), Locator(0, 14), 0xFFF6D365.toInt(), "uma nota", "Zeros à esquerda", 0)
-        ContentsPanel(activity, true, FakeBook, toc, emptyList<Bookmark>(), listOf(note), 0, object : ContentsPanel.Actions {
+        val word = Annotation(2, 1, Locator(0, 20), Locator(0, 21), 0xFFF6D365.toInt(), "", "casa,", 0)
+        ContentsPanel(activity, true, FakeBook, toc, emptyList<Bookmark>(), listOf(note, word), 0, object : ContentsPanel.Actions {
             override fun goTo(at: Locator) = Unit
             override fun deleteBookmark(b: Bookmark) = Unit
             override fun editAnnotation(a: Annotation) = Unit
@@ -75,6 +76,22 @@ class ContentsPanelTest {
         root.measure(View.MeasureSpec.makeMeasureSpec(1233, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2673, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, 1233, 2673)
         assertTrue(texts(root).first { it.text == "Sumário" }.height < 200)
+
+        // nota de uma palavra só: a definição do dicionário aparece embaixo (chega em segundo plano)
+        var def: TextView? = null
+        for (k in 0 until 150) {
+            Thread.sleep(100)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            root.measure(View.MeasureSpec.makeMeasureSpec(1233, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2673, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 1233, 2673)
+            def = texts(root).firstOrNull { it.text.startsWith("casa —", ignoreCase = true) }
+            if (def != null) break
+        }
+        val direct = dev.reisarthur.papyrus.dict.Dictionary(activity).lookup("casa")
+        assertTrue("definição não apareceu (dicionário: ${direct.entries.size} entradas; textos: ${texts(root).map { it.text.toString().take(30) }})",
+            def != null && def.isShown)
+        // a nota de várias palavras não ganha definição
+        assertTrue(texts(root).none { it.text.startsWith("Zeros —") })
 
         System.getenv("PAPYRUS_DEBUG_DIR")?.let { d ->
             val bmp = Bitmap.createBitmap(1233, 2673, Bitmap.Config.ARGB_8888)
