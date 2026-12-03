@@ -7,9 +7,11 @@ import java.io.DataInputStream
 import java.util.zip.Inflater
 
 /**
- * Dicionário Aberto lido direto de dentro do APK, sem copiar nada para o aparelho.
+ * Dicionário embutido lido direto de dentro do APK, sem copiar nada para o aparelho.
+ * São dois: o Dicionário Aberto e o Wikcionário (palavras modernas e estrangeirismos que o outro,
+ * de 1913, não tem). Os dois usam o mesmo formato.
  *
- * O arquivo (assets/dict/dicionario-aberto.dic, gerado por scripts/build_dic.py) tem os verbetes
+ * Cada arquivo (assets/dict/<nome>.dic, gerado por scripts/build_dic.py) tem os verbetes
  * ordenados pela chave sem acento e agrupados em blocos de 256, cada um compactado à parte.
  * Um índice pequeno (1ª chave de cada bloco) fica na memória; uma consulta faz busca binária
  * nele e descompacta só um ou dois blocos (~70 KB). O asset fica sem compressão do APK
@@ -17,7 +19,7 @@ import java.util.zip.Inflater
  *
  * Antes o dicionário era copiado para um banco SQLite com índices: ~24 MB a mais no aparelho.
  */
-class BundledDictionary private constructor(context: Context) {
+class BundledDictionary private constructor(context: Context, private val asset: String, val name: String) {
 
     /** Leitor de trechos do arquivo: posição -> bytes. */
     private val reader: (Long, Int) -> ByteArray
@@ -30,7 +32,7 @@ class BundledDictionary private constructor(context: Context) {
 
     init {
         reader = openReader(context)
-        DataInputStream(context.assets.open(ASSET).buffered()).use { h ->
+        DataInputStream(context.assets.open(asset).buffered()).use { h ->
             check(h.readInt() == MAGIC) { "dicionário embutido inválido" }
             zdict = ByteArray(h.readInt()).also { h.readFully(it) }
             val n = h.readInt()
@@ -65,13 +67,32 @@ class BundledDictionary private constructor(context: Context) {
             if (b > start && firstKeys[b] > fold) break
             for ((word, def) in block(b)) {
                 if (TextUtil.foldKey(word) == fold) {
-                    out += DictEntry(word, def, NAME)
+                    out += DictEntry(word, def, name)
                     if (out.size >= limit) break
                 }
             }
             b++
         }
         return out
+    }
+
+    /**
+     * Todos os verbetes cuja chave começa com [letter], em ordem (para a sugestão de palavra
+     * parecida). Descompacta só os blocos dessa letra.
+     */
+    fun startingWith(letter: Char): Sequence<Pair<String, String>> = sequence {
+        val prefix = letter.toString()
+        // 1º bloco que pode ter a letra: o último cuja 1ª chave é menor que ela
+        var b = firstKeys.indexOfFirst { it >= prefix }.let { if (it == -1) firstKeys.size else it }
+        if (b > 0) b--
+        while (b < firstKeys.size) {
+            if (firstKeys[b].isNotEmpty() && firstKeys[b][0] > letter) break
+            for (entry in synchronized(this@BundledDictionary) { block(b) }) {
+                val first = TextUtil.foldKey(entry.first.take(1)).firstOrNull() ?: continue
+                if (first == letter) yield(entry)
+            }
+            b++
+        }
     }
 
     private fun block(i: Int): List<Pair<String, String>> = blockCache.get(i) ?: readBlock(i).also { blockCache.put(i, it) }
@@ -111,8 +132,8 @@ class BundledDictionary private constructor(context: Context) {
      * Se o asset não puder ser aberto como descritor (APK comprimido), carrega tudo na memória.
      */
     private fun openReader(context: Context): (Long, Int) -> ByteArray {
-        val afd = runCatching { context.assets.openFd(ASSET) }.getOrNull()
-            ?: return context.assets.open(ASSET).use { it.readBytes() }.let { all -> { pos, len -> all.copyOfRange(pos.toInt(), pos.toInt() + len) } }
+        val afd = runCatching { context.assets.openFd(asset) }.getOrNull()
+            ?: return context.assets.open(asset).use { it.readBytes() }.let { all -> { pos, len -> all.copyOfRange(pos.toInt(), pos.toInt() + len) } }
         val fd = afd.fileDescriptor
         val start = afd.startOffset
         return { pos, len ->
@@ -130,17 +151,22 @@ class BundledDictionary private constructor(context: Context) {
     }
 
     companion object {
-        const val NAME = "Dicionário Aberto"
-        private const val ASSET = "dict/dicionario-aberto.dic"
+        /** Ordem de consulta: as definições do primeiro aparecem antes. */
+        private val ASSETS = listOf(
+            "dict/dicionario-aberto.dic" to "Dicionário Aberto",
+            "dict/wikcionario.dic" to "Wikcionário",
+        )
         private const val MAGIC = 0x50444131 // "PDA1"
 
-        @Volatile private var instance: BundledDictionary? = null
+        @Volatile private var instances: List<BundledDictionary>? = null
 
-        /** null se o arquivo não puder ser aberto (o app segue funcionando sem definições). */
-        fun get(context: Context): BundledDictionary? = instance ?: synchronized(this) {
-            instance ?: runCatching { BundledDictionary(context.applicationContext) }
-                .onFailure { android.util.Log.e("papyrus", "Dicionário embutido indisponível", it) }
-                .getOrNull()?.also { instance = it }
+        /** Os que puderam ser abertos (o app segue funcionando sem definições se nenhum abrir). */
+        fun all(context: Context): List<BundledDictionary> = instances ?: synchronized(this) {
+            instances ?: ASSETS.mapNotNull { (asset, name) ->
+                runCatching { BundledDictionary(context.applicationContext, asset, name) }
+                    .onFailure { android.util.Log.e("papyrus", "Dicionário embutido indisponível: $name", it) }
+                    .getOrNull()
+            }.also { instances = it }
         }
     }
 }

@@ -22,11 +22,12 @@ object Definitions {
     /** Busca no dicionário (rodar fora da thread principal). null = sem dicionário ou sem definição. */
     fun lookup(dictionary: Dictionary, word: String): CharSequence? {
         if (dictionary.isEmpty) return null
-        val e = dictionary.lookup(word).entries.firstOrNull() ?: return null
+        val r = dictionary.lookup(word)
+        val e = r.entries.firstOrNull() ?: return null
         val plain = Html.fromHtml(e.definitionHtml, Html.FROM_HTML_MODE_COMPACT).toString().replace(SPACES, " ").trim()
         if (plain.isEmpty()) return null
         return SpannableStringBuilder().apply {
-            append(e.headword, StyleSpan(Typeface.BOLD), 0)
+            append(r.relation?.headline(e.headword) ?: e.headword, StyleSpan(Typeface.BOLD), 0)
             append(" — ")
             append(plain)
         }

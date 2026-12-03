@@ -4,3 +4,8 @@ Baseado no Novo Diccionário da Língua Portuguesa (Cândido de Figueiredo, 1913
 revisto e modernizado por Alberto Simões e colaboradores.
 Licença: Creative Commons Atribuição-CompartilhaIgual (CC BY-SA).
 Dados originais: https://github.com/ambs/Dicionario-Aberto
+
+Wikcionário (edição em português)
+https://pt.wiktionary.org
+Verbetes extraídos com o wiktextract (https://kaikki.org/ptwiktionary/), dados de novembro de 2026.
+Licença: Creative Commons Atribuição-CompartilhaIgual (CC BY-SA). Gerado por scripts/build_wikt.py.

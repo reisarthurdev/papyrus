@@ -1,5 +1,6 @@
 package dev.reisarthur.papyrus.dict
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,5 +21,31 @@ class DictionaryTest {
         }
         assertTrue(d.lookup("imoral").entries.isNotEmpty())
         assertTrue(d.lookup("pensavam").entries.isNotEmpty()) // via lematizador
+    }
+
+    @Test
+    fun palavrasForaDaGrafiaExata() {
+        val d = Dictionary(RuntimeEnvironment.getApplication())
+        fun check(word: String, kind: Relation.Kind?, base: String, kinds: Set<Relation.Kind?> = setOf(kind)) {
+            val r = d.lookup(word)
+            println("$word -> ${r.relation} ${r.entries.firstOrNull()?.headword} (${r.entries.firstOrNull()?.source})")
+            assertTrue("$word sem definição", r.entries.isNotEmpty())
+            assertTrue("$word: ${r.relation?.kind}", r.relation?.kind in kinds)
+            assertTrue("$word -> ${r.entries.first().headword}", dev.reisarthur.papyrus.util.TextUtil.foldKey(r.entries.first().headword).startsWith(base))
+        }
+        check("xogum", null, "xogum")                                     // Wikcionário
+        check("alume", Relation.Kind.VARIANT, "alum", setOf(Relation.Kind.VARIANT, null)) // o Wikcionário pode ter "alume"
+        check("autoimolação", Relation.Kind.PREFIX, "", setOf(Relation.Kind.PREFIX, null))
+        // "iconoclástico" (Wikcionário, flexão) ou "iconoclasta" (derivação): os dois servem
+        check("iconoclástica", Relation.Kind.DERIVED, "iconocl", setOf(Relation.Kind.DERIVED, Relation.Kind.INFLECTION))
+        check("inococlástica", Relation.Kind.SUGGESTION, "iconocl")  // erro de digitação
+        check("casas", Relation.Kind.INFLECTION, "casa")                   // flexão continua indo ao verbete base
+    }
+
+    @Test
+    fun distanciaDeEdicao() {
+        assertEquals(1, Morphology.distance("casa", "caas", 2))   // letras vizinhas trocadas
+        assertEquals(2, Morphology.distance("inococlasta", "iconoclasta", 2))
+        assertEquals(3, Morphology.distance("abcdef", "uvwxyz", 2)) // passou do limite
     }
 }

@@ -68,10 +68,10 @@ object ReaderDialogs {
 
     private fun formatEntries(r: LookupResult): CharSequence {
         val html = StringBuilder()
-        if (r.lemma != null) html.append("<i>Forma de <b>").append(Html.escapeHtml(r.lemma)).append("</b></i><br><br>")
+        r.relation?.let { html.append("<i>").append(it.describeHtml(r.query)).append("</i><br><br>") }
         r.entries.forEachIndexed { i, e ->
             if (i > 0) html.append("<br><br>")
-            if (r.entries.size > 1 || r.lemma == null) html.append("<b>").append(Html.escapeHtml(e.headword)).append("</b><br>")
+            if (r.entries.size > 1 || r.relation == null) html.append("<b>").append(Html.escapeHtml(e.headword)).append("</b><br>")
             html.append(e.definitionHtml)
         }
         val sources = r.entries.map { it.source }.distinct().joinToString(", ")
