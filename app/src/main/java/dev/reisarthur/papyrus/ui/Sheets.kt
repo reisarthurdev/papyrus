@@ -176,9 +176,19 @@ class BottomSheet(private val activity: Activity, dark: Boolean) {
         }
     }
 
+    /** Troca o conteúdo mantendo a rolagem (trocar o tema não volta o painel para o topo). */
     fun setContent(content: View) {
+        val y = scroll.scrollY
         scroll.removeAllViews()
         scroll.addView(content)
+        // antes do próximo desenho o conteúdo novo já foi medido e a rolagem pode voltar
+        if (y > 0) scroll.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                scroll.viewTreeObserver.removeOnPreDrawListener(this)
+                scroll.scrollTo(0, y)
+                return true
+            }
+        })
     }
 
     fun recolor(dark: Boolean) {

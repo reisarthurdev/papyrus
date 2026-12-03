@@ -229,10 +229,16 @@ fun crossfade(container: android.widget.FrameLayout, target: View, durationMs: L
     if (target.width == 0 || target.height == 0) { change(); return }
     val shot = android.graphics.Bitmap.createBitmap(target.width, target.height, android.graphics.Bitmap.Config.ARGB_8888)
     target.draw(android.graphics.Canvas(shot))
+    // a "foto" é filha do container, que a posiciona já dentro do recuo (padding) dele: desconta
+    // o recuo para ela cair exatamente em cima do alvo (senão ficava deslocada e "pulava")
     val cover = android.widget.ImageView(container.context).apply {
         setImageBitmap(shot)
-        translationX = if (target === container) 0f else target.left + target.translationX
-        translationY = if (target === container) 0f else target.top + target.translationY
+        translationX = if (target === container) 0f else target.left + target.translationX - container.paddingLeft
+        translationY = if (target === container) 0f else target.top + target.translationY - container.paddingTop
+        scaleType = android.widget.ImageView.ScaleType.FIT_XY
+        // mesma escala do alvo (o painel "estica" ao puxar): a foto acompanha
+        pivotX = target.pivotX; pivotY = target.pivotY
+        scaleX = target.scaleX; scaleY = target.scaleY
     }
     container.addView(cover, android.widget.FrameLayout.LayoutParams(target.width, target.height))
     change()
