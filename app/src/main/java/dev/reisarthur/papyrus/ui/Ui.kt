@@ -225,10 +225,23 @@ fun Context.flatButton(label: String, color: Int = appColors.accent, onClick: ()
  * e faz a foto sumir aos poucos. Serve para qualquer troca visual brusca (ex.: tema).
  * [container] precisa ser um FrameLayout que contém [target] (ou o próprio [target]).
  */
-fun crossfade(container: android.widget.FrameLayout, target: View, durationMs: Long = 220, change: () -> Unit) {
+fun crossfade(container: android.widget.FrameLayout, target: View, durationMs: Long = 220, keep: View? = null, change: () -> Unit) {
     if (target.width == 0 || target.height == 0) { change(); return }
     val shot = android.graphics.Bitmap.createBitmap(target.width, target.height, android.graphics.Bitmap.Config.ARGB_8888)
     target.draw(android.graphics.Canvas(shot))
+    // [keep]: um "buraco" na foto onde está essa view; a versão nova dela aparece direto, sem
+    // misturar com a antiga (ela mesma anima a mudança)
+    if (keep != null && keep.isShown && keep.width > 0) {
+        val at = IntArray(2).also(keep::getLocationInWindow)
+        val origin = IntArray(2).also(target::getLocationInWindow)
+        val x = (at[0] - origin[0]).toFloat()
+        val y = (at[1] - origin[1]).toFloat()
+        val r = keep.height / 2f
+        android.graphics.Canvas(shot).drawRoundRect(x, y, x + keep.width, y + keep.height, r, r,
+            android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+            })
+    }
     // a "foto" é filha do container, que a posiciona já dentro do recuo (padding) dele: desconta
     // o recuo para ela cair exatamente em cima do alvo (senão ficava deslocada e "pulava")
     val cover = android.widget.ImageView(container.context).apply {

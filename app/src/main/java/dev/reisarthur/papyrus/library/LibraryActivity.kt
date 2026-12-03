@@ -586,7 +586,10 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         val decor = window.decorView as FrameLayout
         // cada aba volta para o mesmo ponto da rolagem (remontar a tela levava todas ao topo)
         val scrolls = tabs.map { it.saveScroll() }
-        crossfade(decor, decor) {
+        // os botões de tema não entram no fade: a versão nova deles anima sozinha (o ✓ cresce e o
+        // texto desliza para o lado), sem ficar misturada com a imagem dos botões antigos
+        val keep = (tabs.firstOrNull { it is SettingsTab } as SettingsTab?)?.themeButtons?.takeIf { themeBefore != null }
+        crossfade(decor, decor, keep = keep) {
             colors = next
             themeShownBefore = themeBefore
             setContent()

@@ -649,6 +649,10 @@ class ShelvesTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
 class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
 
+    /** Botões Sistema/Claro/Escuro: ficam fora do fade da troca de tema (animam sozinhos). */
+    var themeButtons: View? = null
+        private set
+
     private val folderPath = activity.text("", 16f, colors.onSurface)
 
     private val content = activity.vertical().apply {
@@ -662,6 +666,7 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
                 host.changeAppTheme(themes[it])
             }
             addView(buttons)
+            themeButtons = buttons
             if (shown != Prefs.appTheme) buttons.post { buttons.selectSegment(themes.indexOf(Prefs.appTheme)) }
             if (AppColors.supportsDynamic) addView(dynamicColorsRow(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(12) })
         })
