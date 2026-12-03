@@ -36,4 +36,26 @@ class FormatterParagraphTest {
     fun paragrafosNormaisContinuamSeparados() {
         assertEquals(listOf("Um.", "Dois."), paragraphs("<p>Um.</p><p>Dois.</p>"))
     }
+
+    @Test
+    fun linhaDeTabelaViraUmParagrafo() {
+        val p = paragraphs(
+            "<table><tr><td><p class='right'><em>Revisão</em></p></td><td>&#160;</td><td><p>Carlos Soares</p></td></tr>" +
+                "<tr><td><p><em>Composição</em></p></td><td><p>Johannes</p></td></tr></table><p>Depois.</p>",
+        )
+        assertEquals(listOf("Revisão | Carlos Soares", "Composição | Johannes", "Depois."), p)
+    }
+
+    @Test
+    fun sumarioNaoPulaParaTituloParecido() {
+        val credits = Chapter("c", listOf(Block.Para(listOf(Run("Título original: The Book of Tea", 0)), Block.Kind.BODY)))
+        val photos = Chapter("f", listOf(Block.Para(listOf(Run("Créditos fotográficos", 0)), Block.Kind.H1)))
+        val toc = listOf(
+            dev.reisarthur.papyrus.data.TocEntry("Créditos", 0, dev.reisarthur.papyrus.data.Locator(0, 0)),
+            dev.reisarthur.papyrus.data.TocEntry("Créditos fotográficos", 0, dev.reisarthur.papyrus.data.Locator(1, 0)),
+        )
+        val resolved = TocResolver(listOf(credits, photos)).resolve(toc)
+        assertEquals(0, resolved[0].at.section)
+        assertEquals(1, resolved[1].at.section)
+    }
 }

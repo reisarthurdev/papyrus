@@ -520,6 +520,23 @@ class ReaderActivity : Activity(),
         return annotations.filter { it.start < e && it.end > s }
     }
 
+    /** [a] encosta no trecho [s]–[e]: entre os dois só há espaço (ou a virada de página/capítulo). */
+    private fun touches(a: Annotation, s: Locator, e: Locator): Boolean {
+        val (from, to) = when {
+            a.end <= s -> a.end to s
+            e <= a.start -> e to a.start
+            else -> return false
+        }
+        if (to.section - from.section > 1) return false
+        val c = content ?: return false
+        return (from.section..to.section).all { sec ->
+            val t = c.sectionText(sec)
+            val x = if (sec == from.section) from.offset else 0
+            val y = if (sec == to.section) to.offset else t.length
+            x >= y || t.substring(x.coerceIn(0, t.length), y.coerceIn(0, t.length)).isBlank()
+        }
+    }
+
     /** Texto entre dois pontos (o trecho fica dentro de uma seção na prática; se não, junta as partes). */
     private fun quoteOf(start: Locator, end: Locator): String {
         val c = content ?: return ""
@@ -544,10 +561,20 @@ class ReaderActivity : Activity(),
         val s = selStart ?: return
         val e = selEnd ?: return
         val overlapping = overlappingSelection()
+        // marcação colada numa que já existe (só espaço entre as duas, inclusive na virada de
+        // página): vira uma só. Assim dá para marcar até o fim da página, virar, e continuar.
+        val touching = if (overlapping.isEmpty()) annotations.filter { touches(it, s, e) } else emptyList()
         Prefs.lastHighlightColor = color
         clearSelection()
         Bg.load({
             when {
+                overlapping.isEmpty() && touching.isNotEmpty() -> {
+                    val start = minOf(s, touching.minOf { it.start })
+                    val end = maxOf(e, touching.maxOf { it.end })
+                    val note = (touching.map { it.note } + newNote.orEmpty()).filter { it.isNotBlank() }.joinToString("\n")
+                    touching.forEach { db.deleteAnnotation(it.id) }
+                    db.insertAnnotation(Annotation(0, book.id, start, end, color, note, quoteOf(start, end), touching.minOf { it.createdAt }))
+                }
                 overlapping.isEmpty() ->
                     db.insertAnnotation(Annotation(0, book.id, s, e, color, newNote.orEmpty(), quoteOf(s, e), System.currentTimeMillis()))
                 newNote == null && overlapping.any { it.color == color } ->

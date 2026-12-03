@@ -18,7 +18,8 @@ class TocResolver(private val chapters: List<Chapter>) {
      * - senão, usa o próximo título que bate depois da entrada anterior (o sumário segue a ordem
      *   de leitura), preferindo títulos de verdade (h1–h3) a parágrafos curtos;
      * - páginas de "sumário impresso" dentro do livro (muitos títulos listados juntos) são ignoradas;
-     * - sem nenhum título que bata, mantém a posição salva (limitada ao tamanho do capítulo).
+     * - título só parecido ("Créditos" x "Créditos fotográficos") só conta no capítulo de destino;
+ * - sem nenhum título que bata, mantém a posição salva (limitada ao tamanho do capítulo).
      */
     fun resolve(toc: List<TocEntry>): List<TocEntry> {
         if (toc.isEmpty()) return toc
@@ -53,7 +54,11 @@ class TocResolver(private val chapters: List<Chapter>) {
             val key = keys[i]
             val stored = Locator(entry.at.section.coerceIn(0, chapters.size - 1),
                 entry.at.offset.coerceIn(0, maxOf(0, lengths.getOrElse(entry.at.section) { 0 } - 1)))
-            val usable = candidates.filter { matches(key, it.text) && (it.isHeading || it.at.section !in contentsPages) }
+            val all = candidates.filter { matches(key, it.text) && (it.isHeading || it.at.section !in contentsPages) }
+            // título igual vale em qualquer lugar; só "começa com" (ex.: "Créditos" e o título
+            // "Créditos fotográficos") só vale no próprio capítulo para onde o sumário aponta —
+            // senão a entrada pulava para outro capítulo com nome parecido
+            val usable = all.filter { it.text == key }.ifEmpty { all.filter { it.at.section == stored.section } }
             val resolved = when {
                 usable.any { it.at == stored } -> stored
                 usable.isEmpty() -> stored

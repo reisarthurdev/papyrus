@@ -107,7 +107,16 @@ class EpubFormatter(
             "center" -> Block.Kind.CENTER
             else -> null
         }
-        val inline = name in BLOCK && kind == null && css.isInline(t.attrs["class"], t.attrs["style"])
+        // dentro de uma célula de tabela, parágrafos e divs ficam na linha da célula (a linha
+        // da tabela inteira é um parágrafo só)
+        val inCell = stack.any { it.name == "td" || it.name == "th" }
+        val inline = name in BLOCK && kind == null &&
+            (css.isInline(t.attrs["class"], t.attrs["style"]) || (inCell && name in CELL_INLINE))
+        if (name == "td" || name == "th") {
+            // célula nova: separa da anterior com "|", mas só quando aparecer texto nela (células
+            // vazias, usadas como espaçamento, não geram "| |")
+            if (runs.isNotEmpty() || text.isNotEmpty()) cellBreak = true
+        }
         if (inline) {
             // fica no mesmo parágrafo, separado do pedaço anterior por um espaço
             appendText(" ")
@@ -127,10 +136,9 @@ class EpubFormatter(
         }
         val idx = stack.indexOfLast { it.name == name }
         if (idx < 0) return
-        if (name in BLOCK && !stack[idx].inline) flushParagraph() else { flushRun(); if (stack[idx].inline) appendText(" ") }
+        // linha de tabela: um parágrafo sem recuo (fichas técnicas, créditos)
+        if (name in BLOCK && !stack[idx].inline) flushParagraph(if (name == "tr") Block.NO_INDENT else 0) else { flushRun(); if (stack[idx].inline) appendText(" ") }
         while (stack.size > idx) stack.removeAt(stack.lastIndex)
-        // células de tabela viram texto separado por barra
-        if (name == "td" || name == "th") appendText(" | ")
     }
 
     /** Espaços pendentes (ainda não escritos) desde o último caractere visível. */
@@ -161,7 +169,11 @@ class EpubFormatter(
                     if (c != ' ' && c != '\n' && c != '\t' && c != '\r') visualSpaceRun++
                 }
                 else -> {
-                    emitPendingSpace(c)
+                    if (cellBreak) {
+                        cellBreak = false
+                        spaceRun = 0; visualSpaceRun = 0
+                        text.append(" | ")
+                    } else emitPendingSpace(c)
                     text.append(c)
                 }
             }
@@ -206,12 +218,15 @@ class EpubFormatter(
     private fun breakLine() {
         flushRun()
         if (runs.any { it.text.isNotBlank() }) {
-            flushParagraph(extraFlags = Block.TIGHT)
+            // linha de tabela não tem recuo nem no primeiro pedaço
+            val row = if (stack.any { it.name == "tr" }) Block.NO_INDENT else 0
+            flushParagraph(extraFlags = Block.TIGHT or row)
             pendingFlags = pendingFlags or Block.NO_INDENT
         }
     }
 
     private fun flushParagraph(extraFlags: Int = 0) {
+        cellBreak = false
         spaceRun = 0
         visualSpaceRun = 0
         hardBreak = null
@@ -248,6 +263,9 @@ class EpubFormatter(
         pendingFlags = 0
     }
 
+    /** Começou uma célula nova na linha da tabela: o próximo texto vem depois de um "|". */
+    private var cellBreak = false
+
     /** O último parágrafo terminou num separador "|": o próximo continua na mesma linha. */
     private var joinNext = false
 
@@ -266,12 +284,14 @@ class EpubFormatter(
     companion object {
         /**
          * Marca gravada junto do livro formatado. Muda quando o formatador muda de um jeito que
-         * pede refazer os livros já importados (v2: blocos "display: inline" do CSS).
+         * pede refazer os livros já importados (v2: blocos "display: inline" do CSS; v3: cada linha de tabela é um parágrafo).
          */
-        const val FORMAT_MARKER = "epub.v2"
+        const val FORMAT_MARKER = "epub.v3"
 
         /** Parágrafos que são só um separador de ficha técnica. */
         private val DIVIDERS = setOf("|", "│", "¦")
+        /** Blocos que, dentro de uma célula de tabela, não quebram a linha da tabela. */
+        private val CELL_INLINE = setOf("p", "div", "span", "section", "header", "footer", "address")
         private const val INVISIBLE = "\u00AD\u200B\uFEFF\u200C\u200D\u2060"
         private const val SENTENCE_END = ".!?…\"”»"
         private const val DIALOGUE_START = "—–-\"“«"
