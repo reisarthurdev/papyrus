@@ -48,4 +48,18 @@ class DictionaryTest {
         assertEquals(2, Morphology.distance("inococlasta", "iconoclasta", 2))
         assertEquals(3, Morphology.distance("abcdef", "uvwxyz", 2)) // passou do limite
     }
+
+    @Test
+    fun definicaoCurtaUmaAcepcaoPorLinhaComPonto() {
+        val d = Dictionary(RuntimeEnvironment.getApplication())
+        for (w in listOf("casa", "xogum", "cerimónia", "coragem", "harmonia")) {
+            val text = Definitions.lookup(d, w).toString()
+            println("$w => ${text.replace("\n", " | ")}")
+            val lines = text.substringAfter(" — ").split("\n")
+            assertTrue("$w: $text", lines.all { it.isNotEmpty() && it.last() in ".!?…" })
+            assertTrue("$w: $text", lines.none { it.startsWith("(V.") || it.startsWith("O mesmo que") })
+        }
+        assertTrue(Definitions.lookup(d, "casa").toString().contains("\n")) // várias acepções, várias linhas
+        assertEquals("(História) Chefe militar.", Definitions.asSentence("(História) chefe militar;"))
+    }
 }

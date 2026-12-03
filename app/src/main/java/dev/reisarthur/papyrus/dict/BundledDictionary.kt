@@ -67,7 +67,7 @@ class BundledDictionary private constructor(context: Context, private val asset:
             if (b > start && firstKeys[b] > fold) break
             for ((word, def) in block(b)) {
                 if (TextUtil.foldKey(word) == fold) {
-                    out += DictEntry(word, def, name)
+                    out += DictEntry(word, def.replace(LINK, "<i>$1</i>"), name)
                     if (out.size >= limit) break
                 }
             }
@@ -157,6 +157,8 @@ class BundledDictionary private constructor(context: Context, private val asset:
             "dict/wikcionario.dic" to "Wikcionário",
         )
         private const val MAGIC = 0x50444131 // "PDA1"
+        /** Link interno do Dicionário Aberto: "[[alumiar:1]]" → "alumiar". */
+        private val LINK = Regex("\\[\\[([^\\]:]+)(?::\\d+)?]]")
 
         @Volatile private var instances: List<BundledDictionary>? = null
 

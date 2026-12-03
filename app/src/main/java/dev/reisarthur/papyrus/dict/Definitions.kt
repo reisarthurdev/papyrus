@@ -19,18 +19,45 @@ object Definitions {
         return w.takeIf { it.isNotEmpty() && it.none(Char::isWhitespace) && it.any(Char::isLetter) }
     }
 
-    /** Busca no dicionário (rodar fora da thread principal). null = sem dicionário ou sem definição. */
+    /**
+     * Busca no dicionário (rodar fora da thread principal). null = sem dicionário ou sem definição.
+     * Uma acepção por linha, todas terminando em ponto: "**Casa** — Edifício para habitação.\nMorada."
+     */
     fun lookup(dictionary: Dictionary, word: String): CharSequence? {
         if (dictionary.isEmpty) return null
         val r = dictionary.lookup(word)
-        val e = r.entries.firstOrNull() ?: return null
-        val plain = Html.fromHtml(e.definitionHtml, Html.FROM_HTML_MODE_COMPACT).toString().replace(SPACES, " ").trim()
-        if (plain.isEmpty()) return null
+        // um verbete que só remete a outro ("V. ceremónia") não explica nada: usa o seguinte
+        val e = r.entries.firstOrNull { remissionTarget(it) == null } ?: r.entries.firstOrNull() ?: return null
+        val lines = senses(e.definitionHtml).map(::asSentence)
+        if (lines.isEmpty()) return null
         return SpannableStringBuilder().apply {
             append(r.relation?.headline(e.headword) ?: e.headword, StyleSpan(Typeface.BOLD), 0)
             append(" — ")
-            append(plain)
+            append(lines.joinToString("\n"))
         }
+    }
+
+    /**
+     * Acepções de um verbete em texto simples, uma por item, sem a classe gramatical do início
+     * ("f.", "Substantivo, feminino"), sem etimologia e sem a numeração do Wikcionário.
+     */
+    fun senses(html: String): List<String> =
+        html.replace(ETYMOLOGY, "").replaceFirst(LEADING_CLASS, "").split(BREAK)
+            .map { Html.fromHtml(it, Html.FROM_HTML_MODE_COMPACT).toString().replace(SPACES, " ").trim() }
+            .map { it.replaceFirst(NUMBERING, "") }
+            .filter { it.isNotEmpty() && it != "(e der.)" }
+
+    /** Palavra para a qual o verbete só remete ("O mesmo que descamar", "(V. ceremónia, etc.)"). */
+    fun remissionTarget(e: DictEntry): String? =
+        senses(e.definitionHtml).singleOrNull()?.let { REMISSION.find(it)?.groupValues?.get(1) }
+
+    /** Maiúscula no começo e ponto final no fim ("construção que serve de moradia;" → "Construção que serve de moradia."). */
+    internal fun asSentence(line: String): String {
+        val t = line.trimEnd(',', ';', ':', ' ')
+        // a maiúscula vai na 1ª letra depois de um rótulo como "(História) "
+        val start = if (t.startsWith("(")) t.indexOf(") ").let { if (it < 0) 0 else it + 2 } else 0
+        val capital = t.substring(0, start) + t.substring(start).replaceFirstChar { it.titlecase(TextUtil.PT_BR) }
+        return if (capital.last() in ".!?…") capital else "$capital."
     }
 
     fun lookup(context: Context, word: String): CharSequence? =
@@ -70,4 +97,9 @@ object Definitions {
     }
 
     private val SPACES = Regex("\\s+")
+    private val BREAK = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
+    private val ETYMOLOGY = Regex("<small>.*?</small>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val LEADING_CLASS = Regex("^\\s*<i>[^<]*</i>\\s*")
+    private val NUMBERING = Regex("^\\d+\\.\\s+")
+    private val REMISSION = Regex("^\\(?\\s*(?:V\\.|O mesmo que)\\s*([\\p{L}-]+)", RegexOption.IGNORE_CASE)
 }

@@ -52,10 +52,25 @@ class Dictionary(context: Context) {
         val word = rawWord.trim().trim { !it.isLetterOrDigit() }
         val fold = TextUtil.foldKey(word)
         if (fold.isEmpty()) return LookupResult(word, null, emptyList())
-        resolve(word.lowercase(TextUtil.PT_BR), fold)?.let { (relation, entries) -> return LookupResult(word, relation, entries) }
-        byPrefix(fold)?.let { return LookupResult(word, it.first, it.second) }
-        suggestion(fold)?.let { return LookupResult(word, it.first, it.second) }
-        return LookupResult(word, null, emptyList())
+        val (relation, entries) = resolve(word.lowercase(TextUtil.PT_BR), fold)
+            ?: byPrefix(fold) ?: suggestion(fold) ?: return LookupResult(word, null, emptyList())
+        return LookupResult(word, relation, followRemissions(entries))
+    }
+
+    /**
+     * Logo depois de um verbete que só remete a outro ("Cerimónia: V. ceremónia"), entra o
+     * verbete remetido, para a definição de verdade aparecer.
+     */
+    private fun followRemissions(entries: List<DictEntry>): List<DictEntry> {
+        val out = ArrayList<DictEntry>()
+        for (e in entries) {
+            if (e in out) continue
+            out += e
+            val target = Definitions.remissionTarget(e)?.let(TextUtil::foldKey) ?: continue
+            val found = byFold(target).ifEmpty { inflected(target).orEmpty() }
+            out += found.filter { it !in out && it !in entries && Definitions.remissionTarget(it) == null }
+        }
+        return out
     }
 
     /** Grafia exata, flexão, derivação ou variante (relation null = grafia exata). */
