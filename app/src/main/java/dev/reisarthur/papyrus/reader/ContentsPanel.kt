@@ -17,6 +17,7 @@ import dev.reisarthur.papyrus.data.Annotation
 import dev.reisarthur.papyrus.data.Bookmark
 import dev.reisarthur.papyrus.data.Locator
 import dev.reisarthur.papyrus.data.TocEntry
+import dev.reisarthur.papyrus.dict.Definitions
 import dev.reisarthur.papyrus.library.SwipePager
 import dev.reisarthur.papyrus.ui.AppColors
 import dev.reisarthur.papyrus.ui.HighlightColor
@@ -215,9 +216,8 @@ class ContentsPanel(
         val title = activity.text("", 15f, colors.text).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END }
         val sub = activity.text("", 13f, colors.secondary).apply { maxLines = 3 }
         // definição da palavra marcada (só nas notas de uma palavra), num bloco discreto
+        // (inteira, sem cortar)
         val definition = activity.text("", 13f, colors.secondary).apply {
-            maxLines = 4
-            ellipsize = android.text.TextUtils.TruncateAt.END
             visibility = View.GONE
             background = roundRect(colors.surfaceContainerHigh, activity.dpf(10))
             setPadding(activity.dp(10), activity.dp(8), activity.dp(10), activity.dp(8))
@@ -260,34 +260,14 @@ class ContentsPanel(
      * em segundo plano; a lista aparece na hora e as definições entram quando chegam.
      */
     private fun loadDefinitions() {
-        val words = annotations.mapNotNull { a -> singleWord(a.quote)?.let { a.id to it } }
+        val words = annotations.mapNotNull { a -> Definitions.singleWord(a.quote)?.let { a.id to it } }
         if (words.isEmpty()) return
         dev.reisarthur.papyrus.util.Bg.load({
             val dict = dev.reisarthur.papyrus.dict.Dictionary(activity)
-            if (dict.isEmpty) emptyMap()
-            else words.mapNotNull { (id, word) -> definitionOf(dict.lookup(word))?.let { id to it } }.toMap()
+            words.mapNotNull { (id, word) -> Definitions.lookup(dict, word)?.let { id to it } }.toMap()
         }) { r ->
             definitions.putAll(r.getOrNull().orEmpty())
             notesAdapter?.notifyDataSetChanged()
-        }
-    }
-
-    /** "Sócrates," → "Sócrates"; trechos com mais de uma palavra → null. */
-    private fun singleWord(quote: String): String? {
-        val w = TextUtil.cleanQuote(quote).trim { !it.isLetterOrDigit() }
-        return w.takeIf { it.isNotEmpty() && it.none(Char::isWhitespace) && it.any(Char::isLetter) }
-    }
-
-    /** "**casa** — morada; habitação…": a palavra do dicionário em negrito e a 1ª definição. */
-    private fun definitionOf(r: dev.reisarthur.papyrus.dict.LookupResult): CharSequence? {
-        val e = r.entries.firstOrNull() ?: return null
-        val plain = android.text.Html.fromHtml(e.definitionHtml, android.text.Html.FROM_HTML_MODE_COMPACT)
-            .toString().replace(Regex("\\s+"), " ").trim()
-        if (plain.isEmpty()) return null
-        return android.text.SpannableStringBuilder().apply {
-            append(e.headword, android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0)
-            append(" — ")
-            append(plain)
         }
     }
 

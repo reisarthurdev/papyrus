@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.reisarthur.papyrus.data.Prefs
+import dev.reisarthur.papyrus.dict.Definitions
 import dev.reisarthur.papyrus.dict.Dictionary
 import dev.reisarthur.papyrus.dict.LookupResult
 import dev.reisarthur.papyrus.ui.AppColors
@@ -104,6 +105,15 @@ object ReaderDialogs {
         root.addView(activity.text("“${quote.take(300)}”", 15f, colors.secondary).apply {
             setPadding(0, 0, 0, activity.dp(12))
         })
+        // nota de uma palavra só: a definição dela logo abaixo (chega em segundo plano)
+        Definitions.singleWord(quote)?.let { word ->
+            val box = definitionBox(activity, colors)
+            box.visibility = View.GONE
+            root.addView(box, matchWrap().apply { bottomMargin = activity.dp(14) })
+            Bg.load({ Definitions.lookup(activity, word) }) { r ->
+                r.getOrNull()?.let { (box.getChildAt(0) as TextView).text = it; box.visibility = View.VISIBLE }
+            }
+        }
         val swatches = activity.horizontal()
         val swatchViews = ArrayList<View>()
         fun refresh() = swatchViews.forEachIndexed { i, v ->
@@ -137,6 +147,22 @@ object ReaderDialogs {
             .setNegativeButton("Cancelar", null)
         if (onDelete != null) builder.setNeutralButton("Excluir") { _, _ -> onDelete() }
         builder.showKeyboardFor(input).show()
+    }
+
+    /**
+     * Caixa com a definição inteira. Definição muito longa rola dentro da caixa (no máximo
+     * ~180dp de altura), para os botões do diálogo não saírem da tela.
+     */
+    fun definitionBox(activity: Activity, colors: AppColors): ScrollView = object : ScrollView(activity) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(activity.dp(180), MeasureSpec.AT_MOST))
+        }
+    }.noScrollbars().apply {
+        background = roundRect(colors.surfaceContainerHigh, activity.dpf(12))
+        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        addView(activity.text("", 14f, colors.onSurfaceVariant).apply {
+            setPadding(activity.dp(14), activity.dp(10), activity.dp(14), activity.dp(10))
+        })
     }
 
     // ---------------- Texto e exibição ----------------

@@ -101,6 +101,21 @@ class ContentsPanelTest {
         }
     }
 
+    @Test
+    fun editorDeNotaMostraADefinicao() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        ReaderDialogs.showNoteEditor(activity, true, "casa", "", 0, onSave = { _, _ -> }, onDelete = null)
+        val root = ShadowDialog.getLatestDialog().window!!.decorView
+        var def: TextView? = null
+        for (k in 0 until 150) {
+            Thread.sleep(100)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            def = texts(root).firstOrNull { it.text.startsWith("casa —", ignoreCase = true) }
+            if (def != null) break
+        }
+        assertTrue("definição não apareceu no editor", def != null)
+    }
+
     private fun texts(v: View): List<TextView> = when (v) {
         is TextView -> listOf(v)
         is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }

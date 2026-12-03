@@ -27,6 +27,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import dev.reisarthur.papyrus.R
+import dev.reisarthur.papyrus.dict.Definitions
 import dev.reisarthur.papyrus.data.Annotation
 import dev.reisarthur.papyrus.data.Book
 import dev.reisarthur.papyrus.data.BookFiles
@@ -482,6 +483,9 @@ class ReaderActivity : Activity(),
             ReaderDialogs.colorDot(this, hc, ring) { applyColor(hc.ordinal) }
         }
         box.addView(evenRow(dots) { LinearLayout.LayoutParams(dp(30), dp(30)).apply { setMargins(dp(8), dp(6), dp(8), dp(4)) } }, LinearLayout.LayoutParams(-1, -2))
+        // linha fina separando as cores das outras opções
+        box.addView(View(this).apply { setBackgroundColor(c.outlineVariant) },
+            LinearLayout.LayoutParams(-1, maxOf(1, dp(1) / 2 + 1)).apply { setMargins(dp(12), dp(4), dp(12), dp(2)) })
         val buttons = buildList {
             add(ReaderDialogs.menuButton(this@ReaderActivity, "Nota", c.primary) { noteForSelection() })
             add(ReaderDialogs.menuButton(this@ReaderActivity, "Definição", c.primary) { defineSelection() })
@@ -490,6 +494,14 @@ class ReaderActivity : Activity(),
         }
         box.addView(evenRow(buttons) { LinearLayout.LayoutParams(-2, -2) }, LinearLayout.LayoutParams(-1, -2))
         box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+
+        // uma palavra só selecionada: prévia da definição no topo do menu (largura do menu, 3
+        // linhas fixas para o menu não mudar de tamanho quando a definição chegar)
+        Definitions.singleWord(selectedText())?.let { word ->
+            val width = maxOf(box.measuredWidth, dp(280)).coerceAtMost(root.width - dp(16))
+            box.addView(definitionPreview(word, width), 0, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(6), dp(4), dp(6), dp(6)) })
+            box.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        }
 
         // largura exata = a linha mais larga; as outras linhas distribuem a sobra igualmente
         val p = PopupWindow(box, box.measuredWidth, ViewGroup.LayoutParams.WRAP_CONTENT, false)
@@ -504,6 +516,35 @@ class ReaderActivity : Activity(),
         val y = if (above > insetTop + dp(8)) above.toInt() else (bounds.bottom + dp(36)).toInt().coerceAtMost(root.height - h - dp(8))
         p.showAtLocation(root, Gravity.NO_GRAVITY, x, y)
         popup = p
+    }
+
+    /**
+     * Prévia da definição no menu da seleção: as 3 primeiras linhas e, no canto de cima, uma
+     * setinha que abre a definição completa (tocar na prévia também abre).
+     */
+    private fun definitionPreview(word: String, width: Int): View {
+        val c = colors
+        val text = text("Procurando…", 14f, c.onSurfaceVariant).apply {
+            setLines(3)
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(12), dp(10), dp(40), dp(10))
+        }
+        val arrow = ImageView(this).apply {
+            setImageResource(R.drawable.ic_arrow_forward)
+            setColorFilter(c.primary)
+            rotation = -45f // ↗ "abrir"
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = "Ver definição completa"
+        }
+        Bg.load({ Definitions.lookup(this, word) }) { r ->
+            text.text = r.getOrNull() ?: "Nenhuma definição encontrada para \"$word\"."
+        }
+        return FrameLayout(this).apply {
+            ripple(c.stateLayer(c.onSurface), roundRect(c.surfaceContainerHigh, dpf(12)), roundRect(Color.WHITE, dpf(12)))
+            addView(text, FrameLayout.LayoutParams(width - dp(12), -2))
+            addView(arrow, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP or Gravity.END))
+            setOnClickListener { defineSelection() }
+        }
     }
 
     /** Linha com espaços iguais antes, entre e depois dos itens. */
