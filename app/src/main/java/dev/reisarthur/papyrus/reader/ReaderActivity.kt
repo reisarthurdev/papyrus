@@ -73,6 +73,11 @@ class ReaderActivity : Activity(),
     private var settings: LayoutSettings? = null
     private var toc: List<TocEntry> = emptyList()
     @Volatile private var annotations: List<Annotation> = emptyList()
+        set(v) {
+            field = v
+            // definições das notas de uma palavra já ficam prontas para o painel de notas
+            Definitions.warm(this, v.map { it.quote })
+        }
     @Volatile private var bookmarks: List<Bookmark> = emptyList()
 
     // ---------------- Views ----------------

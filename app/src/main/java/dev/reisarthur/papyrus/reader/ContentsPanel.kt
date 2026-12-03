@@ -261,10 +261,12 @@ class ContentsPanel(
      */
     private fun loadDefinitions() {
         val words = annotations.mapNotNull { a -> Definitions.singleWord(a.quote)?.let { a.id to it } }
-        if (words.isEmpty()) return
+        // o leitor já buscou quase todas antes (ao abrir o livro): entram na hora
+        words.forEach { (id, w) -> Definitions.cached(w)?.let { definitions[id] = it } }
+        val missing = words.filterNot { (_, w) -> Definitions.isKnown(w) }
+        if (missing.isEmpty()) return
         dev.reisarthur.papyrus.util.Bg.load({
-            val dict = dev.reisarthur.papyrus.dict.Dictionary(activity)
-            words.mapNotNull { (id, word) -> Definitions.lookup(dict, word)?.let { id to it } }.toMap()
+            missing.mapNotNull { (id, word) -> Definitions.lookup(activity, word)?.let { id to it } }.toMap()
         }) { r ->
             definitions.putAll(r.getOrNull().orEmpty())
             notesAdapter?.notifyDataSetChanged()
@@ -275,7 +277,8 @@ class ContentsPanel(
         r.stripe.visibility = View.VISIBLE
         r.stripe.background = roundRect(HighlightColor.fromOrdinal(a.color).solid, activity.dpf(2))
         r.title.text = "“${TextUtil.cleanQuote(a.quote)}”"
-        r.title.maxLines = 6 // o trecho todo (ou quase): reticências só nos muito longos
+        r.title.maxLines = Int.MAX_VALUE // o trecho marcado inteiro
+        r.title.ellipsize = null
         r.sub.visibility = if (a.note.isBlank()) View.GONE else View.VISIBLE
         r.sub.text = a.note
         val def = definitions[a.id]

@@ -32,7 +32,41 @@ object Definitions {
         }
     }
 
-    fun lookup(context: Context, word: String): CharSequence? = lookup(Dictionary(context), word)
+    fun lookup(context: Context, word: String): CharSequence? =
+        cached(word) ?: lookup(Dictionary(context), word).also { remember(word, it) }
+
+    // ---- cache: as definições das notas já estão prontas quando o painel abre ----
+
+    /** Palavra → definição; um "sem definição" também fica guardado (como [NONE]). */
+    private val cache = android.util.LruCache<String, CharSequence>(500)
+    private val NONE: CharSequence = ""
+
+    private fun key(word: String) = word.lowercase(TextUtil.PT_BR)
+
+    private fun remember(word: String, def: CharSequence?) {
+        cache.put(key(word), def ?: NONE)
+    }
+
+    /** Definição já buscada (null se ainda não foi buscada ou se não existe). */
+    fun cached(word: String): CharSequence? = cache.get(key(word))?.takeIf { it !== NONE }
+
+    /** Já foi buscada (com ou sem resultado)? */
+    fun isKnown(word: String) = cache.get(key(word)) != null
+
+    /**
+     * Busca, em segundo plano, as definições das notas de uma palavra só que ainda não estão no
+     * cache. O leitor chama ao abrir o livro e a cada nota nova: quando o painel de notas abre,
+     * elas já estão prontas.
+     */
+    fun warm(context: Context, quotes: List<String>) {
+        val words = quotes.mapNotNull(::singleWord).distinct().filterNot(::isKnown)
+        if (words.isEmpty()) return
+        val app = context.applicationContext
+        dev.reisarthur.papyrus.util.Bg.load({
+            val dict = Dictionary(app)
+            words.forEach { w -> remember(w, lookup(dict, w)) }
+        }) { }
+    }
 
     private val SPACES = Regex("\\s+")
 }

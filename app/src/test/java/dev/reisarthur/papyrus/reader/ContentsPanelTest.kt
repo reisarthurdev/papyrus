@@ -116,6 +116,28 @@ class ContentsPanelTest {
         assertTrue("definição não apareceu no editor", def != null)
     }
 
+    @Test
+    fun definicaoJaBuscadaApareceNaHora() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        // o leitor "aquece" as definições ao abrir o livro
+        dev.reisarthur.papyrus.dict.Definitions.warm(activity, listOf("abade"))
+        for (k in 0 until 150) {
+            if (dev.reisarthur.papyrus.dict.Definitions.isKnown("abade")) break
+            Thread.sleep(100); shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        val word = Annotation(3, 1, Locator(0, 5), Locator(0, 6), 0xFFF6D365.toInt(), "", "abade", 0)
+        ContentsPanel(activity, true, FakeBook, emptyList(), emptyList<Bookmark>(), listOf(word), 0, object : ContentsPanel.Actions {
+            override fun goTo(at: Locator) = Unit
+            override fun deleteBookmark(b: Bookmark) = Unit
+            override fun editAnnotation(a: Annotation) = Unit
+        }).show(initialTab = 2)
+        shadowOf(android.os.Looper.getMainLooper()).idle() // sem esperar a busca: já tem de estar lá
+        val root = ShadowDialog.getLatestDialog().window!!.decorView
+        root.measure(View.MeasureSpec.makeMeasureSpec(1233, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2673, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 1233, 2673)
+        assertTrue("definição não estava pronta", texts(root).any { it.text.startsWith("abade —", ignoreCase = true) })
+    }
+
     private fun texts(v: View): List<TextView> = when (v) {
         is TextView -> listOf(v)
         is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
