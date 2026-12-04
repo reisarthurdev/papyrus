@@ -90,11 +90,26 @@ object Definitions {
         val words = quotes.mapNotNull(::singleWord).distinct().filterNot(::isKnown)
         if (words.isEmpty()) return
         val app = context.applicationContext
-        dev.reisarthur.papyrus.util.Bg.load({
+        lastWarm = warmer.submit {
             val dict = Dictionary(app)
-            words.forEach { w -> remember(w, lookup(dict, w)) }
-        }) { }
+            words.filterNot(::isKnown).forEach { w -> remember(w, runCatching { lookup(dict, w) }.getOrNull()) }
+        }
     }
+
+    /**
+     * Espera o aquecimento em andamento terminar (rodar fora da thread principal). O leitor usa
+     * quando vai abrir direto no painel de notas: o livro pagina enquanto as definições são
+     * buscadas, e o painel só aparece com tudo pronto.
+     */
+    fun awaitWarm() {
+        runCatching { lastWarm?.get() }
+    }
+
+    /** Uma thread só: os aquecimentos ficam em fila e [awaitWarm] espera o último. */
+    private val warmer = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "definicoes").apply { isDaemon = true }
+    }
+    @Volatile private var lastWarm: java.util.concurrent.Future<*>? = null
 
     private val SPACES = Regex("\\s+")
     private val BREAK = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)

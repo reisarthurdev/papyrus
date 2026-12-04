@@ -159,13 +159,16 @@ class ReaderActivity : Activity(),
             } else {
                 PdfContent(this, android.net.Uri.parse(book.uri), dir, TocIO.load(BookFiles.toc(filesDir, book.id)))
             }
+            // antes de paginar: as definições das notas são buscadas enquanto o livro pagina
+            annotations = db.annotations(book.id)
+            bookmarks = db.bookmarks(book.id)
             c.layout(s) { done, total -> Bg.main { loadingText.text = "Paginando… ${done * 100 / maxOf(1, total)}%" } }
             toc = TocIO.load(BookFiles.toc(filesDir, book.id)).let { saved ->
                 // EPUB: confere cada capítulo pelo título (posições salvas podem estar erradas)
                 (c as? EpubContent)?.resolveToc(saved) ?: saved
             }
-            annotations = db.annotations(book.id)
-            bookmarks = db.bookmarks(book.id)
+            // abrindo direto no painel de notas: ele já aparece com as definições prontas
+            if (intent.getBooleanExtra(EXTRA_OPEN_CONTENTS, false)) Definitions.awaitWarm()
             c
         }) { result ->
             hideLoading()
