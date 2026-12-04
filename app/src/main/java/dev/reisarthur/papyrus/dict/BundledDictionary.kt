@@ -28,7 +28,7 @@ class BundledDictionary private constructor(context: Context, private val asset:
     private val offsets: IntArray
     private val sizes: IntArray
     /** Blocos já descompactados: as formas testadas pelo lematizador costumam cair nos mesmos. */
-    private val blockCache = LruCache<Int, List<Pair<String, String>>>(8)
+    private val blockCache = LruCache<Int, List<Pair<String, String>>>(32)
 
     init {
         reader = openReader(context)

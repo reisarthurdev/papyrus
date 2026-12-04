@@ -99,15 +99,17 @@ object Definitions {
     /**
      * Espera o aquecimento em andamento terminar (rodar fora da thread principal). O leitor usa
      * quando vai abrir direto no painel de notas: o livro pagina enquanto as definições são
-     * buscadas, e o painel só aparece com tudo pronto.
+     * buscadas. Passado [timeoutMs], desiste de esperar (o painel busca o que faltar sozinho).
      */
-    fun awaitWarm() {
-        runCatching { lastWarm?.get() }
+    fun awaitWarm(timeoutMs: Long) {
+        runCatching { lastWarm?.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS) }
     }
 
     /** Uma thread só: os aquecimentos ficam em fila e [awaitWarm] espera o último. */
     private val warmer = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
-        Thread(r, "definicoes").apply { isDaemon = true }
+        // prioridade baixa: não disputa a CPU com a paginação do livro
+        Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "definicoes")
+            .apply { isDaemon = true }
     }
     @Volatile private var lastWarm: java.util.concurrent.Future<*>? = null
 

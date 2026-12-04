@@ -45,8 +45,10 @@ data class Prefix(val text: String, val meaning: String)
 class Dictionary(context: Context) {
     private val bundled = BundledDictionary.all(context)
     private val db = DictionaryDb.get(context)
+    /** Consultado uma vez: cada busca testa dezenas de formas e não precisa perguntar de novo. */
+    private val dbEmpty = db.isEmpty()
 
-    val isEmpty get() = bundled.isEmpty() && db.isEmpty()
+    val isEmpty get() = bundled.isEmpty() && dbEmpty
 
     fun lookup(rawWord: String): LookupResult {
         val word = rawWord.trim().trim { !it.isLetterOrDigit() }
@@ -77,12 +79,14 @@ class Dictionary(context: Context) {
     private fun resolve(lower: String, fold: String): Pair<Relation?, List<DictEntry>>? {
         find(lower, fold).takeIf { it.isNotEmpty() }?.let { return null to it }
         inflected(fold)?.let { return Relation(Relation.Kind.INFLECTION, it.first().headword) to it }
+        // derivações e variantes já dão a forma básica: só a grafia direta (passar cada uma pelo
+        // lematizador multiplicava as consultas por ~60 e deixava a busca lenta)
         for (c in Morphology.derivations(fold)) {
-            val entries = byFold(c).ifEmpty { inflected(c) } ?: continue
+            val entries = byFold(c)
             if (entries.isNotEmpty()) return Relation(Relation.Kind.DERIVED, entries.first().headword) to entries
         }
         for (c in Morphology.variants(fold)) {
-            val entries = byFold(c).ifEmpty { inflected(c) } ?: continue
+            val entries = byFold(c)
             if (entries.isNotEmpty()) return Relation(Relation.Kind.VARIANT, entries.first().headword) to entries
         }
         return null
@@ -135,7 +139,8 @@ class Dictionary(context: Context) {
         return all.filter { it.headword.lowercase(TextUtil.PT_BR) == lower }.ifEmpty { all }
     }
 
-    private fun byFold(fold: String): List<DictEntry> = bundled.flatMap { it.find(fold) } + db.findByFold(fold)
+    private fun byFold(fold: String): List<DictEntry> =
+        bundled.flatMap { it.find(fold) } + if (dbEmpty) emptyList() else db.findByFold(fold)
 }
 
 /** Regras de formação de palavras usadas quando a grafia exata e a flexão não acham nada. */

@@ -168,7 +168,7 @@ class ReaderActivity : Activity(),
                 (c as? EpubContent)?.resolveToc(saved) ?: saved
             }
             // abrindo direto no painel de notas: ele já aparece com as definições prontas
-            if (intent.getBooleanExtra(EXTRA_OPEN_CONTENTS, false)) Definitions.awaitWarm()
+            if (intent.getBooleanExtra(EXTRA_OPEN_CONTENTS, false)) Definitions.awaitWarm(MAX_DEFINITION_WAIT_MS)
             c
         }) { result ->
             hideLoading()
@@ -778,8 +778,8 @@ class ReaderActivity : Activity(),
     }
 
     /**
-     * [fromLibrary]: aberto pelo menu do livro na biblioteca. Escolher um item leva até ele no
-     * livro; fechar sem escolher volta direto para a biblioteca.
+     * [fromLibrary]: aberto pelo menu do livro na biblioteca. O voltar do sistema volta para a
+     * biblioteca; o X e os itens ficam no livro.
      */
     private fun openContents(fromLibrary: Boolean = false) {
         val c = content ?: return
@@ -788,7 +788,7 @@ class ReaderActivity : Activity(),
             override fun goTo(at: Locator) = this@ReaderActivity.goTo(at)
             override fun deleteBookmark(b: Bookmark) = this@ReaderActivity.confirmDeleteBookmark(b)
             override fun editAnnotation(a: Annotation) = this@ReaderActivity.editAnnotation(a)
-            override fun closedWithoutChoice() { if (fromLibrary) finish() }
+            override fun backPressed() { if (fromLibrary) finish() }
         }).show()
     }
 
@@ -1002,6 +1002,8 @@ class ReaderActivity : Activity(),
         const val EXTRA_BOOK_ID = "book_id"
         /** Abre já no painel "Sumário, marcadores e notas" (menu do livro na biblioteca). */
         const val EXTRA_OPEN_CONTENTS = "open_contents"
+        /** Quanto o painel aberto pela biblioteca espera as definições, no máximo; o resto chega depois. */
+        private const val MAX_DEFINITION_WAIT_MS = 1500L
         /** Opcionais: posição onde abrir (capítulo/página e caractere). */
 
         /** Mesmos valores do painel "Texto e exibição". */

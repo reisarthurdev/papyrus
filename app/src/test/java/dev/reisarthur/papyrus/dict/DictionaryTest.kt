@@ -62,4 +62,18 @@ class DictionaryTest {
         assertTrue(Definitions.lookup(d, "casa").toString().contains("\n")) // várias acepções, várias linhas
         assertEquals("(História) Chefe militar.", Definitions.asSentence("(História) chefe militar;"))
     }
+
+    /** Palavra que não existe percorre todas as etapas: tem de continuar rápida. */
+    @Test
+    fun palavraInexistenteNaoDemora() {
+        val d = Dictionary(RuntimeEnvironment.getApplication())
+        d.lookup("casa") // abre os dicionários fora da medição
+        for (w in listOf("okakura", "contraxyzwq", "inococlástica", "autoimolação")) {
+            val t = System.nanoTime()
+            d.lookup(w)
+            val ms = (System.nanoTime() - t) / 1_000_000
+            println("tempo $w: $ms ms")
+            assertTrue("$w levou $ms ms", ms < 1500)
+        }
+    }
 }
