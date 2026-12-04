@@ -23,7 +23,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import dev.reisarthur.papyrus.R
@@ -38,6 +37,7 @@ import dev.reisarthur.papyrus.data.Locator
 import dev.reisarthur.papyrus.data.Prefs
 import dev.reisarthur.papyrus.data.TocEntry
 import dev.reisarthur.papyrus.library.TocIO
+import dev.reisarthur.papyrus.ui.LoadingIndicator
 import dev.reisarthur.papyrus.ui.AppColors
 import dev.reisarthur.papyrus.ui.HighlightColor
 import dev.reisarthur.papyrus.ui.MenuEntry
@@ -846,7 +846,7 @@ class ReaderActivity : Activity(),
             isClickable = true
             setBackgroundColor(0x33000000)
         }
-        loading.addView(ProgressBar(this).apply { tag = "spinner" })
+        loading.addView(LoadingIndicator(this).apply { tag = "spinner" })
         loadingText = text("", 14f).apply { gravity = Gravity.CENTER }
         chromeTexts += loadingText
         loading.addView(loadingText)
@@ -897,7 +897,7 @@ class ReaderActivity : Activity(),
         chromeTexts.forEach { it.setTextColor(c.onSurface) }
         pageLabel.setTextColor(c.onSurfaceVariant)
         seek.setColors(c)
-        loading.findViewWithTag<ProgressBar>("spinner")?.indeterminateTintList = android.content.res.ColorStateList.valueOf(c.primary)
+        loading.findViewWithTag<LoadingIndicator>("spinner")?.color = c.primary
         overlay.accent = c.primary
         if (Build.VERSION.SDK_INT >= 30) {
             val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS

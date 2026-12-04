@@ -703,7 +703,7 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
         folderPath.text = host.folderPath ?: "Nenhuma pasta escolhida. Toque para escolher."
     }
 
-    /** "Cores dinâmicas (Material You)" com um interruptor; tocar na linha toda também alterna. */
+    /** "Cores dinâmicas" com um interruptor; tocar na linha toda também alterna. */
     private fun dynamicColorsRow() = activity.horizontal().apply {
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = activity.dp(56)
@@ -711,7 +711,7 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
             setChecked(Prefs.dynamicColors)
             onChange = { on -> host.setDynamicColors(on) }
         }
-        addView(activity.text("Cores dinâmicas (Material You)", 16f, colors.onSurface), weight())
+        addView(activity.text("Cores dinâmicas", 16f, colors.onSurface), weight())
         addView(toggle)
         setOnClickListener { toggle.performClick() }
     }

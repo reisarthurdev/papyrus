@@ -13,7 +13,6 @@ import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -26,6 +25,7 @@ import dev.reisarthur.papyrus.data.Database
 import dev.reisarthur.papyrus.data.Prefs
 import dev.reisarthur.papyrus.data.Shelf
 import dev.reisarthur.papyrus.reader.ReaderActivity
+import dev.reisarthur.papyrus.ui.LoadingIndicator
 import dev.reisarthur.papyrus.ui.MenuEntry
 import dev.reisarthur.papyrus.ui.alert
 import dev.reisarthur.papyrus.ui.AppColors
@@ -184,10 +184,8 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             setPadding(dp(16), dp(10), dp(16), dp(10))
             visibility = View.GONE
             background = roundRect(colors.secondaryContainer, dpf(16))
-            addView(ProgressBar(context).apply {
-                isIndeterminate = true
-                indeterminateTintList = android.content.res.ColorStateList.valueOf(colors.onSecondaryContainer)
-            }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(12) })
+            addView(LoadingIndicator(context).apply { color = colors.onSecondaryContainer },
+                LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(12) })
         }
         status = text("", 13f, colors.onSecondaryContainer).apply { maxLines = 2 }
         statusBar.addView(status, weight())

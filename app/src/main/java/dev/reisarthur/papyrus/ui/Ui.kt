@@ -67,41 +67,20 @@ class AppColors(val dark: Boolean) {
     val outlineVariant: Int
 
     init {
-        val res = dev.reisarthur.papyrus.App.instance.resources
-        if (supportsDynamic && dev.reisarthur.papyrus.data.Prefs.dynamicColors) {
-            fun c(id: Int) = res.getColor(id, null)
-            val a1 = { tone: Int -> c(systemColor("accent1", tone)) }
-            val a2 = { tone: Int -> c(systemColor("accent2", tone)) }
-            val n1 = { tone: Int -> c(systemColor("neutral1", tone)) }
-            val n2 = { tone: Int -> c(systemColor("neutral2", tone)) }
-            if (dark) {
-                primary = a1(200); onPrimary = a1(800); primaryContainer = a1(700); onPrimaryContainer = a1(100)
-                secondaryContainer = a2(700); onSecondaryContainer = a2(100)
-                surface = n1(900); surfaceContainerLow = blend(n1(900), n1(800), 0.25f)
-                surfaceContainer = blend(n1(900), n1(800), 0.45f); surfaceContainerHigh = blend(n1(900), n1(800), 0.7f)
-                surfaceContainerHighest = n1(800)
-                onSurface = n1(100); onSurfaceVariant = n2(200); outline = n2(400); outlineVariant = n2(700)
-            } else {
-                primary = a1(600); onPrimary = a1(0); primaryContainer = a1(100); onPrimaryContainer = a1(900)
-                secondaryContainer = a2(100); onSecondaryContainer = a2(900)
-                surface = n1(10); surfaceContainerLow = blend(n1(10), n1(50), 0.5f)
-                surfaceContainer = n1(50); surfaceContainerHigh = blend(n1(50), n1(100), 0.4f)
-                surfaceContainerHighest = n1(100)
-                onSurface = n1(900); onSurfaceVariant = n2(700); outline = n2(500); outlineVariant = n2(200)
-            }
-        } else if (dark) {
-            primary = 0xFFFFB4A8.toInt(); onPrimary = 0xFF690100.toInt(); primaryContainer = 0xFF882920.toInt(); onPrimaryContainer = 0xFFFFDAD4.toInt()
-            secondaryContainer = 0xFF5D3F3B.toInt(); onSecondaryContainer = 0xFFFFDAD4.toInt()
-            surface = 0xFF1A1110.toInt(); surfaceContainerLow = 0xFF231918.toInt(); surfaceContainer = 0xFF271D1C.toInt()
-            surfaceContainerHigh = 0xFF322826.toInt(); surfaceContainerHighest = 0xFF3D3231.toInt()
-            onSurface = 0xFFF1DFDB.toInt(); onSurfaceVariant = 0xFFD8C2BE.toInt(); outline = 0xFFA08C89.toInt(); outlineVariant = 0xFF534341.toInt()
-        } else {
-            primary = 0xFFA83F31.toInt(); onPrimary = Color.WHITE; primaryContainer = 0xFFFFDAD4.toInt(); onPrimaryContainer = 0xFF410000.toInt()
-            secondaryContainer = 0xFFFFDAD4.toInt(); onSecondaryContainer = 0xFF2C1512.toInt()
-            surface = 0xFFFFF8F6.toInt(); surfaceContainerLow = 0xFFFFF0EE.toInt(); surfaceContainer = 0xFFFCEAE6.toInt()
-            surfaceContainerHigh = 0xFFF6E4E0.toInt(); surfaceContainerHighest = 0xFFF1DFDB.toInt()
-            onSurface = 0xFF231917.toInt(); onSurfaceVariant = 0xFF534341.toInt(); outline = 0xFF857370.toInt(); outlineVariant = 0xFFD8C2BE.toInt()
+        val dynamic = supportsDynamic && dev.reisarthur.papyrus.data.Prefs.dynamicColors
+        val scheme = when {
+            // papel de parede sem cor (preto, cinza): o sistema inventa um azul acinzentado;
+            // aqui ele vira cinza de verdade
+            dynamic && Wallpaper.isColorless() -> if (dark) MONO_DARK else MONO_LIGHT
+            dynamic -> systemScheme(dark)
+            dark -> BLUE_DARK
+            else -> BLUE_LIGHT
         }
+        primary = scheme[0]; onPrimary = scheme[1]; primaryContainer = scheme[2]; onPrimaryContainer = scheme[3]
+        secondaryContainer = scheme[4]; onSecondaryContainer = scheme[5]
+        surface = scheme[6]; surfaceContainerLow = scheme[7]; surfaceContainer = scheme[8]
+        surfaceContainerHigh = scheme[9]; surfaceContainerHighest = scheme[10]
+        onSurface = scheme[11]; onSurfaceVariant = scheme[12]; outline = scheme[13]; outlineVariant = scheme[14]
     }
 
     // Nomes antigos, usados em toda a interface.
@@ -118,6 +97,46 @@ class AppColors(val dark: Boolean) {
     fun sameAs(o: AppColors) = dark == o.dark && primary == o.primary && surface == o.surface
 
     companion object {
+        // Esquemas fixos, na ordem dos campos: primary, onPrimary, primaryContainer,
+        // onPrimaryContainer, secondaryContainer, onSecondaryContainer, surface,
+        // surfaceContainerLow, surfaceContainer, surfaceContainerHigh, surfaceContainerHighest,
+        // onSurface, onSurfaceVariant, outline, outlineVariant.
+        // Gerados com material-color-utilities: azul a partir do Material Blue (#2196F3, esquema
+        // "fidelity", que mantém a cor viva) e cinza com o esquema monocromático.
+        private val BLUE_LIGHT = argb(
+            0xFF0061A4, 0xFFFFFFFF, 0xFF2196F3, 0xFF002C4F, 0xFFB4D4FE, 0xFF3C5C7F, 0xFFF8F9FF,
+            0xFFF1F3FC, 0xFFEBEEF6, 0xFFE5E8F0, 0xFFDFE2EA, 0xFF181C22, 0xFF404752, 0xFF707883, 0xFFBFC7D4)
+        private val BLUE_DARK = argb(
+            0xFF9ECAFF, 0xFF003258, 0xFF2196F3, 0xFF002C4F, 0xFF2B4B6E, 0xFF9BBBE3, 0xFF0F1419,
+            0xFF181C22, 0xFF1C2026, 0xFF262A30, 0xFF31353B, 0xFFDFE2EA, 0xFFBFC7D4, 0xFF89919D, 0xFF404752)
+        private val MONO_LIGHT = argb(
+            0xFF000000, 0xFFFFFFFF, 0xFF3B3B3B, 0xFFFFFFFF, 0xFFD4D4D4, 0xFF1B1B1B, 0xFFF9F9F9,
+            0xFFF3F3F3, 0xFFEEEEEE, 0xFFE8E8E8, 0xFFE2E2E2, 0xFF1B1B1B, 0xFF474747, 0xFF777777, 0xFFC6C6C6)
+        private val MONO_DARK = argb(
+            0xFFFFFFFF, 0xFF1B1B1B, 0xFFD4D4D4, 0xFF000000, 0xFF474747, 0xFFE2E2E2, 0xFF131313,
+            0xFF1B1B1B, 0xFF1F1F1F, 0xFF2A2A2A, 0xFF353535, 0xFFE2E2E2, 0xFFC6C6C6, 0xFF919191, 0xFF474747)
+
+        private fun argb(vararg c: Long) = IntArray(c.size) { c[it].toInt() }
+
+        /** Esquema a partir das cores do sistema (papel de parede), Android 12+. */
+        private fun systemScheme(dark: Boolean): IntArray {
+            val res = dev.reisarthur.papyrus.App.instance.resources
+            fun c(id: Int) = res.getColor(id, null)
+            val a1 = { tone: Int -> c(systemColor("accent1", tone)) }
+            val a2 = { tone: Int -> c(systemColor("accent2", tone)) }
+            val n1 = { tone: Int -> c(systemColor("neutral1", tone)) }
+            val n2 = { tone: Int -> c(systemColor("neutral2", tone)) }
+            return if (dark) intArrayOf(
+                a1(200), a1(800), a1(700), a1(100), a2(700), a2(100), n1(900),
+                blend(n1(900), n1(800), 0.25f), blend(n1(900), n1(800), 0.45f), blend(n1(900), n1(800), 0.7f), n1(800),
+                n1(100), n2(200), n2(400), n2(700),
+            ) else intArrayOf(
+                a1(600), a1(0), a1(100), a1(900), a2(100), a2(900), n1(10),
+                blend(n1(10), n1(50), 0.5f), n1(50), blend(n1(50), n1(100), 0.4f), n1(100),
+                n1(900), n2(700), n2(500), n2(200),
+            )
+        }
+
         /** Cores dinâmicas existem a partir do Android 12. */
         val supportsDynamic get() = android.os.Build.VERSION.SDK_INT >= 31
 
@@ -150,6 +169,37 @@ class AppColors(val dark: Boolean) {
             fun ch(shift: Int) = (((a shr shift) and 0xFF) * (1 - t) + ((b shr shift) and 0xFF) * t).toInt()
             return Color.rgb(ch(16), ch(8), ch(0))
         }
+    }
+}
+
+/**
+ * O papel de parede tem cor? Com um preto ou cinza, o Android gera a paleta a partir de um azul
+ * padrão, e o app ficava azul acinzentado. Lido uma vez e de novo quando o papel de parede muda.
+ */
+private object Wallpaper {
+    @Volatile private var colorless: Boolean? = null
+    private var listening = false
+
+    fun isColorless(): Boolean = colorless ?: read().also { colorless = it }
+
+    private fun read(): Boolean {
+        val wm = android.app.WallpaperManager.getInstance(dev.reisarthur.papyrus.App.instance)
+        if (!listening) {
+            listening = true
+            runCatching {
+                wm.addOnColorsChangedListener({ _, _ -> colorless = null }, android.os.Handler(android.os.Looper.getMainLooper()))
+            }
+        }
+        val colors = runCatching { wm.getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM) }.getOrNull()
+            ?: return false // papel de parede animado sem cores informadas: usa o do sistema
+        return listOfNotNull(colors.primaryColor, colors.secondaryColor, colors.tertiaryColor).none { isColorful(it.toArgb()) }
+    }
+
+    /** Saturação e brilho suficientes para contar como cor (preto, branco e cinzas não contam). */
+    private fun isColorful(argb: Int): Boolean {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(argb, hsv)
+        return hsv[1] > 0.2f && hsv[2] > 0.15f
     }
 }
 

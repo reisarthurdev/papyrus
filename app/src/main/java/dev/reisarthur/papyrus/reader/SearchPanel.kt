@@ -20,10 +20,10 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.ProgressBar
 import android.widget.TextView
 import dev.reisarthur.papyrus.R
 import dev.reisarthur.papyrus.data.Locator
+import dev.reisarthur.papyrus.ui.LoadingIndicator
 import dev.reisarthur.papyrus.ui.AppColors
 import dev.reisarthur.papyrus.ui.dp
 import dev.reisarthur.papyrus.ui.fullScreenDialog
@@ -55,7 +55,7 @@ class SearchPanel(
     private var task: Future<*>? = null
     private var generation = 0
     private val status = activity.text("", 13f, colors.secondary)
-    private val progress = ProgressBar(activity).apply { visibility = View.GONE; isIndeterminate = true }
+    private val progress = LoadingIndicator(activity).apply { visibility = View.GONE; color = colors.primary }
     private val adapter = HitAdapter()
     private lateinit var dialog: Dialog
 
