@@ -75,6 +75,10 @@ class TocResolver(private val chapters: List<Chapter>) {
 
     /** "Capítulo 20 — O Fim!" -> "capitulo 20 o fim": compara títulos sem acento, caixa ou pontuação. */
     private fun normTitle(s: String): String =
-        TextUtil.foldKey(s).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        TextUtil.foldKey(s).replace(NON_ALNUM, " ").trim()
+
+    private companion object {
+        val NON_ALNUM = Regex("[^\\p{L}\\p{N}]+")
+    }
 
 }

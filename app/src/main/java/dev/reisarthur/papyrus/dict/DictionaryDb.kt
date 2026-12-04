@@ -70,38 +70,15 @@ class DictionaryDb private constructor(private val appContext: Context) :
         args
     ).use { c -> buildList { while (c.moveToNext()) add(DictEntry(c.getString(0), c.getString(1), c.getString(2))) } }
 
-    /**
-     * Versões antigas copiavam o Dicionário Aberto para este banco (~24 MB). Agora ele é lido
-     * direto do APK ([BundledDictionary]); a cópia é apagada uma vez para liberar o espaço.
-     */
-    private fun removeLegacyBundledCopy(context: Context) {
-        val prefs = context.getSharedPreferences("papyrus", Context.MODE_PRIVATE)
-        if (prefs.getBoolean(PREF_LEGACY_REMOVED, false)) return
-        runCatching {
-            if (context.getDatabasePath(DB_NAME).exists() && hasSource(LEGACY_KEY)) {
-                val db = writableDatabase
-                db.delete("entries", "source_id IN (SELECT id FROM sources WHERE key = ?)", arrayOf(LEGACY_KEY))
-                db.delete("sources", "key = ?", arrayOf(LEGACY_KEY))
-                db.execSQL("VACUUM") // devolve as páginas livres ao sistema (o arquivo encolhe de verdade)
-            }
-        }
-        prefs.edit().putBoolean(PREF_LEGACY_REMOVED, true).remove("bundledDictInstalled").apply()
-    }
-
     companion object {
         private const val DB_NAME = "dictionary.db"
-        private const val LEGACY_KEY = "builtin:dicionario-aberto"
-        private const val PREF_LEGACY_REMOVED = "legacyDictRemoved"
 
         @Volatile private var instance: DictionaryDb? = null
 
         /** Dicionários importados pelo usuário (StarDict/TSV). Chamar fora da UI. */
         fun get(context: Context): DictionaryDb =
             instance ?: synchronized(this) {
-                instance ?: DictionaryDb(context.applicationContext).also {
-                    it.removeLegacyBundledCopy(context.applicationContext)
-                    instance = it
-                }
+                instance ?: DictionaryDb(context.applicationContext).also { instance = it }
             }
     }
 }

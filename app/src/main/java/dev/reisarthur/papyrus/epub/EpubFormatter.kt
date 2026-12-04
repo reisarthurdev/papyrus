@@ -447,6 +447,13 @@ internal object Cleanup {
         return p.copy(runs = merged)
     }
 
+    // compiladas uma vez: rodam em todo parágrafo do livro
+    private val DIALOG_DASH = Regex("^(?:--|[-–−])\\s*(?=\\S)")
+    private val MULTI_SPACE = Regex(" {2,}")
+    private val SPACE_BEFORE_PUNCT = Regex(" +([,.;:!?…%)\\]])")
+    private val SPACE_AFTER_OPEN = Regex("([(\\[]) +")
+    private val STRAIGHT_APOSTROPHE = Regex("(?<=\\p{L})'(?=\\p{L})")
+
     private val STRAY_LETTER = Regex("(\\p{L}{2,}) (\\p{Ll})(?=[\\s,.;:!?…]|$)")
 
     private fun fixParagraph(p: Block.Para): Block.Para {
@@ -454,7 +461,7 @@ internal object Cleanup {
         // travessão de diálogo no começo do parágrafo
         if (runs.isNotEmpty()) {
             val first = runs[0].text
-            val dialog = Regex("^(?:--|[-–−])\\s*(?=\\S)").find(first)
+            val dialog = DIALOG_DASH.find(first)
             if (dialog != null && p.kind == Block.Kind.BODY) {
                 runs[0] = runs[0].copy(text = "— " + first.substring(dialog.range.last + 1))
             }
@@ -467,13 +474,13 @@ internal object Cleanup {
     }
 
     private fun fixSpacing(s: String, isFirst: Boolean): String {
-        var t = s.replace(Regex(" {2,}"), " ")
-            .replace(Regex(" +([,.;:!?…%)\\]])"), "$1")
-            .replace(Regex("([(\\[]) +"), "$1")
+        var t = s.replace(MULTI_SPACE, " ")
+            .replace(SPACE_BEFORE_PUNCT, "$1")
+            .replace(SPACE_AFTER_OPEN, "$1")
             .replace("--", "—")
             .replace("...", "…")
         // apóstrofo reto entre letras vira tipográfico (d'água -> d’água)
-        t = t.replace(Regex("(?<=\\p{L})'(?=\\p{L})"), "’")
+        t = t.replace(STRAIGHT_APOSTROPHE, "’")
         if (isFirst) t = t.trimStart()
         return t
     }

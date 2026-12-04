@@ -15,12 +15,12 @@ class CssHints {
     private val inline = HashSet<String>()
 
     fun addStylesheet(css: String) {
-        val clean = css.replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
+        val clean = css.replace(COMMENT, "")
         RULE.findAll(clean).forEach { m ->
             val decl = m.groupValues[2].lowercase()
             val classes = m.groupValues[1].split(',').mapNotNull { sel ->
                 // aceita ".x", "p.x", "span.x" (o último seletor simples de cada lista)
-                sel.trim().split(Regex("\\s+")).lastOrNull()?.substringAfter('.', "")?.takeIf { it.isNotEmpty() }
+                sel.trim().split(SPACES).lastOrNull()?.substringAfter('.', "")?.takeIf { it.isNotEmpty() }
             }
             if (classes.isEmpty()) return@forEach
             if (decl.contains("italic") || decl.contains("oblique")) italic += classes
@@ -35,7 +35,7 @@ class CssHints {
     /** Estilo inline (bits de [Style]) para um elemento. */
     fun inlineStyle(classAttr: String?, styleAttr: String?): Int {
         var s = 0
-        classAttr?.split(Regex("\\s+"))?.forEach { c ->
+        classAttr?.split(SPACES)?.forEach { c ->
             if (c in italic) s = s or Style.ITALIC
             if (c in bold) s = s or Style.BOLD
             if (c in smallCaps) s = s or Style.SMALL_CAPS
@@ -55,13 +55,13 @@ class CssHints {
      */
     fun isInline(classAttr: String?, styleAttr: String?): Boolean =
         styleAttr?.lowercase()?.let { INLINE_DISPLAY.containsMatchIn(it) } == true ||
-            classAttr?.split(Regex("\\s+"))?.any { it in inline } == true
+            classAttr?.split(SPACES)?.any { it in inline } == true
 
     /** Alinhamento indicado por classe, atributo align ou style. */
     fun alignment(classAttr: String?, styleAttr: String?, alignAttr: String?): Block.Kind? {
         val st = styleAttr?.lowercase().orEmpty()
         val al = alignAttr?.lowercase().orEmpty()
-        val classes = classAttr?.split(Regex("\\s+")).orEmpty()
+        val classes = classAttr?.split(SPACES).orEmpty()
         return when {
             al == "center" || ALIGN_CENTER.containsMatchIn(st) || classes.any { it in center } -> Block.Kind.CENTER
             al == "right" || ALIGN_RIGHT.containsMatchIn(st) || classes.any { it in right } -> Block.Kind.RIGHT
@@ -70,6 +70,9 @@ class CssHints {
     }
 
     private companion object {
+        val COMMENT = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
+        /** Separa as classes de class="a b": compilada uma vez, roda em todo elemento do livro. */
+        val SPACES = Regex("\\s+")
         val RULE = Regex("([^{}@]+)\\{([^}]*)\\}")
         // precisa ser exatamente text-align: (evita "background-position: center" etc.)
         val ALIGN_CENTER = Regex("text-align\\s*:\\s*center")

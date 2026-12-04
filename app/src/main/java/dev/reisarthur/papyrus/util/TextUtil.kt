@@ -41,8 +41,11 @@ object TextUtil {
     /** Versão para chaves de dicionário (pode mudar o tamanho). */
     fun foldKey(s: String): String =
         Normalizer.normalize(s.lowercase(PT_BR), Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
+            .replace(COMBINING_MARKS, "")
             .trim()
+
+    /** Acentos soltos depois do NFD. Compilado uma vez: foldKey roda milhares de vezes por busca. */
+    private val COMBINING_MARKS = Regex("\\p{Mn}+")
 
     /** Encontra a palavra que contém [index] (ou a mais próxima). Retorna o intervalo [start, end). */
     fun wordAt(text: CharSequence, index: Int): IntRange? {

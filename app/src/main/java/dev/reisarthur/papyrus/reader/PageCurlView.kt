@@ -379,8 +379,6 @@ class PageCurlView(context: Context) : View(context) {
         return true
     }
 
-    val isAnimating get() = animator?.isRunning == true || mode != Mode.NONE
-
     // ---------------- Desenho ----------------
 
     override fun onDraw(canvas: Canvas) {

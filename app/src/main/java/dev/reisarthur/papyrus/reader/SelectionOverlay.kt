@@ -37,8 +37,6 @@ class SelectionOverlay(context: Context) : View(context) {
     }
     private var dragging: Boolean? = null // true = alça inicial, false = final
 
-    val hasSelection get() = selection.isNotEmpty()
-
     fun setSelection(rects: List<RectF>) { selection = rects; invalidate() }
     fun setSearchHit(rects: List<RectF>) { searchHit = rects; invalidate() }
 
