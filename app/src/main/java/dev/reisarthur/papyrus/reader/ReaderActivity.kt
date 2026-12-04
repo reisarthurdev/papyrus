@@ -181,7 +181,10 @@ class ReaderActivity : Activity(),
             seek.max = maxOf(0, c.pageCount - 1)
             curl.showPage(c.pageOf(book.lastLocator)) // onde parou
             onPageShown()
-            if (book.lastOpened == 0L) showBars(true)
+            when {
+                intent.getBooleanExtra(EXTRA_OPEN_CONTENTS, false) -> openContents(fromLibrary = true)
+                book.lastOpened == 0L -> showBars(true)
+            }
         }
     }
 
@@ -735,10 +738,10 @@ class ReaderActivity : Activity(),
         val marked = isBookmarked(curl.currentPage)
         showM3Menu(moreButton, Prefs.theme.isDark, listOf(
             MenuEntry(R.drawable.ic_search, "Pesquisar no livro") { openSearch() },
-            MenuEntry(R.drawable.ic_toc, "Sumário, marcadores e notas") { openContents() },
+            MenuEntry(R.drawable.ic_text, "Texto e exibição") { openDisplaySettings() },
             MenuEntry(if (marked) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border,
                 if (marked) "Remover marcador" else "Adicionar marcador") { toggleBookmark() },
-            MenuEntry(R.drawable.ic_text, "Texto e exibição") { openDisplaySettings() },
+            MenuEntry(R.drawable.ic_toc, "Sumário, marcadores e notas") { openContents() },
         ))
     }
 
@@ -771,13 +774,18 @@ class ReaderActivity : Activity(),
         }.show(query)
     }
 
-    private fun openContents() {
+    /**
+     * [fromLibrary]: aberto pelo menu do livro na biblioteca. Escolher um item leva até ele no
+     * livro; fechar sem escolher volta direto para a biblioteca.
+     */
+    private fun openContents(fromLibrary: Boolean = false) {
         val c = content ?: return
         showBars(false)
         ContentsPanel(this, Prefs.theme.isDark, c, toc, bookmarks, annotations, curl.currentPage, object : ContentsPanel.Actions {
             override fun goTo(at: Locator) = this@ReaderActivity.goTo(at)
             override fun deleteBookmark(b: Bookmark) = this@ReaderActivity.confirmDeleteBookmark(b)
             override fun editAnnotation(a: Annotation) = this@ReaderActivity.editAnnotation(a)
+            override fun closedWithoutChoice() { if (fromLibrary) finish() }
         }).show()
     }
 
@@ -989,6 +997,8 @@ class ReaderActivity : Activity(),
 
     companion object {
         const val EXTRA_BOOK_ID = "book_id"
+        /** Abre já no painel "Sumário, marcadores e notas" (menu do livro na biblioteca). */
+        const val EXTRA_OPEN_CONTENTS = "open_contents"
         /** Opcionais: posição onde abrir (capítulo/página e caractere). */
 
         /** Mesmos valores do painel "Texto e exibição". */

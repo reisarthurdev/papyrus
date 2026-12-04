@@ -49,7 +49,12 @@ class ContentsPanel(
         fun goTo(at: Locator)
         fun deleteBookmark(b: Bookmark)
         fun editAnnotation(a: Annotation)
+        /** Fechado pelo X ou pelo voltar, sem escolher nada. */
+        fun closedWithoutChoice() {}
     }
+
+    /** Algum item foi tocado ou segurado (o painel fecha por causa dele). */
+    private var chose = false
 
     private val colors = AppColors(dark)
     private lateinit var dialog: Dialog
@@ -93,6 +98,7 @@ class ContentsPanel(
         root.addView(pager, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         dialog = activity.fullScreenDialog(dark, root)
+        dialog.setOnDismissListener { if (!chose) actions.closedWithoutChoice() }
         pager.select(initialTab, animate = false)
         highlight(initialTab)
         dialog.show()
@@ -190,14 +196,15 @@ class ContentsPanel(
             1 -> bookmarks[pos].at
             else -> annotations[pos].start
         }
+        chose = true
         dialog.dismiss()
         actions.goTo(at)
     }
 
     private fun onItemLongClick(tab: Int, pos: Int) {
         when (tab) {
-            1 -> { dialog.dismiss(); actions.deleteBookmark(bookmarks[pos]) }
-            2 -> { dialog.dismiss(); actions.editAnnotation(annotations[pos]) }
+            1 -> { chose = true; dialog.dismiss(); actions.deleteBookmark(bookmarks[pos]) }
+            2 -> { chose = true; dialog.dismiss(); actions.editAnnotation(annotations[pos]) }
         }
     }
 

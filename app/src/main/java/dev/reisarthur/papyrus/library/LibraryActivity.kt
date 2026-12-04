@@ -767,10 +767,15 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         if (Prefs.libraryTreeUri == null) pickFolder() else LibraryManager.scan(this)
     }
 
-    override fun openBook(book: Book) {
+    override fun openBook(book: Book) = openBook(book, contents = false)
+
+    /** [contents]: abre direto no painel "Sumário, marcadores e notas". */
+    private fun openBook(book: Book, contents: Boolean) {
         when (book.status) {
             BookStatus.READY -> {
-                val intent = Intent(this, ReaderActivity::class.java).putExtra(ReaderActivity.EXTRA_BOOK_ID, book.id)
+                val intent = Intent(this, ReaderActivity::class.java)
+                    .putExtra(ReaderActivity.EXTRA_BOOK_ID, book.id)
+                    .putExtra(ReaderActivity.EXTRA_OPEN_CONTENTS, contents)
                 startActivity(intent)
                 if (Build.VERSION.SDK_INT < 34) {
                     @Suppress("DEPRECATION")
@@ -791,6 +796,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             add("Renomear" to { showRename(book) })
             add("Adicionar à estante" to { chooseShelf(book) })
             if (book.status == BookStatus.FAILED) add("Tentar importar de novo" to { LibraryManager.reimport(this@LibraryActivity, book.id) })
+            if (book.status == BookStatus.READY) add("Sumário, marcadores e notas" to { openBook(book, contents = true) })
             add("Excluir" to { confirmDelete(book) })
         }
         alert(isNightMode())
@@ -804,6 +810,8 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         showM3Menu(anchor, isNightMode(), listOf(
             MenuEntry(R.drawable.ic_text, "Renomear") { showRename(book) },
             MenuEntry(R.drawable.ic_shelves, "Adicionar à estante") { chooseShelf(book) },
+            // um livro ainda importando (ou com falha) não tem o que mostrar: openBook avisa
+            MenuEntry(R.drawable.ic_toc, "Sumário, marcadores e notas") { openBook(book, contents = true) },
             MenuEntry(R.drawable.ic_delete, "Excluir") { confirmDelete(book) },
         ))
     }
