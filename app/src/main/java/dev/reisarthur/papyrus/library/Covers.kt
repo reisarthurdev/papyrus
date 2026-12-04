@@ -51,7 +51,7 @@ class Covers(private val activity: Activity) {
      * "pintado" com a imagem). Antes o arredondamento vinha do clipToOutline, que só existe no
      * desenho por GPU: numa "foto" da linha (a animação de reordenar) os cantos saíam quadrados.
      */
-    class RoundedCover(context: android.content.Context, val radius: Float) : ImageView(context) {
+    private class RoundedCover(context: android.content.Context, private val radius: Float) : ImageView(context) {
         private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
         private var shaderOf: Bitmap? = null
 

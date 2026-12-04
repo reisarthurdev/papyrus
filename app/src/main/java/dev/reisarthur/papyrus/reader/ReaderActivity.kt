@@ -37,7 +37,6 @@ import dev.reisarthur.papyrus.data.Locator
 import dev.reisarthur.papyrus.data.Prefs
 import dev.reisarthur.papyrus.data.TocEntry
 import dev.reisarthur.papyrus.library.TocIO
-import dev.reisarthur.papyrus.ui.CoverZoom
 import dev.reisarthur.papyrus.ui.LoadingIndicator
 import dev.reisarthur.papyrus.ui.AppColors
 import dev.reisarthur.papyrus.ui.HighlightColor
@@ -71,8 +70,6 @@ class ReaderActivity : Activity(),
     private val db get() = Database.instance
     private lateinit var book: Book
     private var content: BookContent? = null
-    /** Capa da animação de abertura, por cima de tudo até o livro carregar. */
-    private var coverOverlay: View? = null
     private var settings: LayoutSettings? = null
     private var toc: List<TocEntry> = emptyList()
     @Volatile private var annotations: List<Annotation> = emptyList()
@@ -132,16 +129,11 @@ class ReaderActivity : Activity(),
         }
         // barra de navegação transparente por cima da página, sem o "véu" que o sistema coloca
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
-        val zoom = intent.getBooleanExtra(EXTRA_COVER_ZOOM, false)
         if (Build.VERSION.SDK_INT >= 34) {
-            // aberto pela capa: a biblioteca já fez a animação; o leitor só aparece por baixo dela
-            if (zoom) overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
-            else overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.slide_in_right, R.anim.hold)
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.slide_in_right, R.anim.hold)
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.hold, R.anim.slide_out_right)
         }
         buildViews()
-        // capa em tela cheia (embaixo do "Abrindo livro…") até o livro carregar
-        if (zoom) coverOverlay = CoverZoom.take()?.let { CoverZoom.cover(root, it, root.indexOfChild(loading)) }
         applyChromeTheme()
         enterImmersive()
         root.post { load() }
@@ -192,8 +184,6 @@ class ReaderActivity : Activity(),
             seek.max = maxOf(0, c.pageCount - 1)
             curl.showPage(c.pageOf(book.lastLocator)) // onde parou
             onPageShown()
-            coverOverlay?.let(CoverZoom::reveal) // fade da capa para a página
-            coverOverlay = null
             when {
                 intent.getBooleanExtra(EXTRA_OPEN_CONTENTS, false) -> openContents(fromLibrary = true)
                 book.lastOpened == 0L -> showBars(true)
@@ -1012,8 +1002,6 @@ class ReaderActivity : Activity(),
         const val EXTRA_BOOK_ID = "book_id"
         /** Abre já no painel "Sumário, marcadores e notas" (menu do livro na biblioteca). */
         const val EXTRA_OPEN_CONTENTS = "open_contents"
-        /** Aberto pela capa: mostra a capa em tela cheia e faz o fade para o livro. */
-        const val EXTRA_COVER_ZOOM = "cover_zoom"
         /** Quanto o painel aberto pela biblioteca espera as definições, no máximo; o resto chega depois. */
         private const val MAX_DEFINITION_WAIT_MS = 1500L
         /** Opcionais: posição onde abrir (capítulo/página e caractere). */

@@ -1,8 +1,5 @@
 package dev.reisarthur.papyrus.library
 
-import dev.reisarthur.papyrus.ui.CoverZoom
-import android.view.ViewGroup
-import android.view.MotionEvent
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
@@ -107,8 +104,6 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
     override fun onResume() {
         super.onResume()
-        CoverZoom.clear(window.decorView as ViewGroup) // capa da abertura do livro, se sobrou
-        openingFromCover = false
         showStatus(LibraryManager.status)
         reload()
     }
@@ -772,62 +767,13 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
     override fun openBook(book: Book) = openBook(book, contents = false)
 
-    /** A capa está crescendo para abrir um livro (ignora outros toques até voltar). */
-    private var openingFromCover = false
-
-    /**
-     * Retângulo de [v] na tela já com escala/translação dela e dos pais (getLocationOnScreen
-     * ignora a escala, e as capas das estantes ficam menores fora do centro).
-     */
-    private fun screenRect(v: View): android.graphics.RectF {
-        val r = android.graphics.RectF(0f, 0f, v.width.toFloat(), v.height.toFloat())
-        var cur = v
-        while (true) {
-            cur.matrix.mapRect(r)
-            r.offset(cur.left.toFloat(), cur.top.toFloat())
-            val parent = cur.parent as? View ?: break
-            r.offset(-parent.scrollX.toFloat(), -parent.scrollY.toFloat())
-            cur = parent
-        }
-        val origin = IntArray(2).also(window.decorView::getLocationOnScreen)
-        r.offset(origin[0].toFloat(), origin[1].toFloat())
-        return r
-    }
-
-    /** Onde o dedo tocou por último (na tela): diz qual capa do livro foi tocada. */
-    private var lastTouchX = 0f
-    private var lastTouchY = 0f
-
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) { lastTouchX = ev.rawX; lastTouchY = ev.rawY }
-        return super.dispatchTouchEvent(ev)
-    }
-
-    /**
-     * [contents]: abre direto no painel "Sumário, marcadores e notas" (deslizando da direita).
-     * Tocando num livro, a capa tocada cresce até a tela inteira e o leitor abre a partir dela.
-     */
+    /** [contents]: abre direto no painel "Sumário, marcadores e notas". */
     private fun openBook(book: Book, contents: Boolean) {
         when (book.status) {
             BookStatus.READY -> {
                 val intent = Intent(this, ReaderActivity::class.java)
                     .putExtra(ReaderActivity.EXTRA_BOOK_ID, book.id)
                     .putExtra(ReaderActivity.EXTRA_OPEN_CONTENTS, contents)
-                val cover = if (contents) null else touchedCover(book)
-                val bitmap = (cover?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
-                if (cover != null && bitmap != null) {
-                    if (openingFromCover) return // segundo toque durante a animação
-                    openingFromCover = true
-                    val rect = screenRect(cover)
-                    // nas estantes a capa pode estar reduzida (carrossel): o canto acompanha a escala
-                    val radius = ((cover as? Covers.RoundedCover)?.radius ?: 0f) * rect.width() / cover.width
-                    CoverZoom.grow(window.decorView as ViewGroup, bitmap, rect, radius) {
-                        startActivity(intent.putExtra(ReaderActivity.EXTRA_COVER_ZOOM, true))
-                        @Suppress("DEPRECATION")
-                        overridePendingTransition(0, 0) // o leitor abre por baixo da capa, sem deslizar
-                    }
-                    return
-                }
                 startActivity(intent)
                 if (Build.VERSION.SDK_INT < 34) {
                     @Suppress("DEPRECATION")
@@ -836,26 +782,6 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             }
             BookStatus.IMPORTING -> Toast.makeText(this, "Ainda importando este livro…", Toast.LENGTH_SHORT).show()
             else -> bookOptions(book)
-        }
-    }
-
-    /**
-     * A capa de [book] que o dedo tocou (biblioteca, recentes ou estante). A mesma capa pode estar
-     * em vários lugares; vale a que contém o toque, ou a visível mais próxima dele.
-     */
-    private fun touchedCover(book: Book): ImageView? {
-        val found = ArrayList<ImageView>()
-        fun walk(v: View) {
-            if (v is ImageView && v.getTag(R.id.cover_book) == book.id && v.isShown && v.width > 0) found += v
-            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-        }
-        walk(window.decorView)
-        val at = IntArray(2)
-        return found.minByOrNull { v ->
-            v.getLocationOnScreen(at)
-            val dx = maxOf(at[0] - lastTouchX, 0f, lastTouchX - (at[0] + v.width))
-            val dy = maxOf(at[1] - lastTouchY, 0f, lastTouchY - (at[1] + v.height))
-            dx * dx + dy * dy
         }
     }
 
