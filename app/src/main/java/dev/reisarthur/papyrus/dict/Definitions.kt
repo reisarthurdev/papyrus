@@ -75,6 +75,8 @@ object Definitions {
         cache.put(key(word), def ?: NONE)
     }
 
+    fun clearCache() = cache.evictAll()
+
     /** Definição já buscada (null se ainda não foi buscada ou se não existe). */
     fun cached(word: String): CharSequence? = cache.get(key(word))?.takeIf { it !== NONE }
 

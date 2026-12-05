@@ -54,9 +54,19 @@ class Dictionary(context: Context) {
         val word = rawWord.trim().trim { !it.isLetterOrDigit() }
         val fold = TextUtil.foldKey(word)
         if (fold.isEmpty()) return LookupResult(word, null, emptyList())
+        // a prévia do menu de seleção já buscou: o "Definição" logo depois reaproveita
+        recent.get(word)?.let { return it }
         val (relation, entries) = resolve(word.lowercase(TextUtil.PT_BR), fold)
-            ?: byPrefix(fold) ?: suggestion(fold) ?: return LookupResult(word, null, emptyList())
-        return LookupResult(word, relation, followRemissions(entries))
+            ?: byPrefix(fold) ?: suggestion(fold) ?: LookupResult(word, null, emptyList()).let { recent.put(word, it); return it }
+        return LookupResult(word, relation, followRemissions(entries)).also { recent.put(word, it) }
+    }
+
+    companion object {
+        /** Últimas consultas (palavra como foi pedida → resultado). */
+        private val recent = android.util.LruCache<String, LookupResult>(64)
+
+        /** Esquece as consultas guardadas (um dicionário foi importado). */
+        fun clearCache() = recent.evictAll()
     }
 
     /**

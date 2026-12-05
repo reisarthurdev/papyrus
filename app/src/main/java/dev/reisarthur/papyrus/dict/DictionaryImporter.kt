@@ -46,6 +46,11 @@ class DictionaryImporter(private val context: Context) {
                 else -> "$base: $count verbetes"
             }
         }
+        if (report.isNotEmpty()) {
+            // dicionário novo: consultas antigas podem ter outra resposta agora
+            Dictionary.clearCache()
+            Definitions.clearCache()
+        }
         return report
     }
 

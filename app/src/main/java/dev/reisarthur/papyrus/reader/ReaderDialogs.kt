@@ -41,6 +41,11 @@ object ReaderDialogs {
 
     // ---------------- Dicionário ----------------
 
+    /**
+     * Janela com a definição completa. Abre já com o texto pronto: antes ela abria com
+     * "Procurando…" e mudava de tamanho no meio da animação de entrada, o que parecia uma travada.
+     * Se a busca demorar mais que [LOADING_DELAY_MS], abre com o aviso e preenche depois.
+     */
     fun showDefinition(activity: Activity, dark: Boolean, word: String) {
         val colors = AppColors(dark)
         val body = activity.text("Procurando…", 16f, colors.secondary)
@@ -48,23 +53,31 @@ object ReaderDialogs {
             setPadding(activity.dp(24), activity.dp(8), activity.dp(24), 0)
             addView(body)
         }
-        val dialog = activity.alert(dark)
-            .setTitle(word)
-            .setView(scroll)
-            .setPositiveButton("Fechar", null)
-            .show()
-        Bg.load({ Dictionary(activity).let { if (it.isEmpty) null else it.lookup(word) } }) { result ->
-            if (!dialog.isShowing) return@load
-            val r = result.getOrNull()
-            body.setTextColor(colors.text)
-            body.text = when {
-                result.isFailure -> "Erro ao consultar o dicionário."
-                r == null -> NO_DICTIONARY
-                r.entries.isEmpty() -> "Nenhum significado encontrado para \"$word\"."
-                else -> formatEntries(r)
+        var dialog: android.app.Dialog? = null
+        var ready = false
+        fun open() {
+            if (dialog == null && !activity.isFinishing) {
+                dialog = activity.alert(dark).setTitle(word).setView(scroll).setPositiveButton("Fechar", null).show()
             }
         }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (!ready) open() }, LOADING_DELAY_MS)
+        // busca e formatação (Html.fromHtml de verbetes longos) fora da thread principal
+        Bg.load({
+            val d = Dictionary(activity)
+            when {
+                d.isEmpty -> NO_DICTIONARY
+                else -> d.lookup(word).let { r -> if (r.entries.isEmpty()) "Nenhum significado encontrado para \"$word\"." else formatEntries(r) }
+            }
+        }) { result ->
+            ready = true
+            if (dialog?.isShowing == false) return@load // fechou antes de chegar
+            body.setTextColor(colors.text)
+            body.text = result.getOrElse { "Erro ao consultar o dicionário." }
+            open()
+        }
     }
+
+    private const val LOADING_DELAY_MS = 350L
 
     private fun formatEntries(r: LookupResult): CharSequence {
         val html = StringBuilder()

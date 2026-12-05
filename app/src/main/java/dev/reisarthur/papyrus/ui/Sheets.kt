@@ -390,7 +390,7 @@ fun Activity.showM3Menu(anchor: View, dark: Boolean, entries: List<MenuEntry>, w
  * Abertura do menu como no Material 3: o cartão "desenrola" a partir do botão (cresce na altura
  * sem esticar o conteúdo, com a sombra acompanhando) e os itens aparecem em cascata.
  */
-private fun revealMenu(list: LinearLayout, fromBottom: Boolean, radius: Float) {
+internal fun revealMenu(list: LinearLayout, fromBottom: Boolean, radius: Float) {
     var reveal = 0f
     list.outlineProvider = object : android.view.ViewOutlineProvider() {
         override fun getOutline(view: View, outline: android.graphics.Outline) {

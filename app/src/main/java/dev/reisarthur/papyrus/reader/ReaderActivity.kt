@@ -38,6 +38,7 @@ import dev.reisarthur.papyrus.data.Prefs
 import dev.reisarthur.papyrus.data.TocEntry
 import dev.reisarthur.papyrus.library.TocIO
 import dev.reisarthur.papyrus.ui.LoadingIndicator
+import dev.reisarthur.papyrus.ui.revealMenu
 import dev.reisarthur.papyrus.ui.AppColors
 import dev.reisarthur.papyrus.ui.HighlightColor
 import dev.reisarthur.papyrus.ui.MenuEntry
@@ -519,12 +520,16 @@ class ReaderActivity : Activity(),
         p.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         p.elevation = dpf(3)
         p.isOutsideTouchable = false
-        p.animationStyle = R.style.PopupGrow
         val w = box.measuredWidth
         val h = box.measuredHeight
         val x = (bounds.centerX() - w / 2).toInt().coerceIn(dp(8), maxOf(dp(8), root.width - w - dp(8)))
         val above = bounds.top - h - dp(12)
-        val y = if (above > insetTop + dp(8)) above.toInt() else (bounds.bottom + dp(36)).toInt().coerceAtMost(root.height - h - dp(8))
+        val opensUp = above > insetTop + dp(8)
+        val y = if (opensUp) above.toInt() else (bounds.bottom + dp(36)).toInt().coerceAtMost(root.height - h - dp(8))
+        // mesma animação dos menus (filtro etc.): desenrola a partir do lado da seleção, itens em
+        // cascata, e some num fade ao fechar
+        p.animationStyle = R.style.MenuFade
+        revealMenu(box, fromBottom = opensUp, radius = dpf(16))
         p.showAtLocation(root, Gravity.NO_GRAVITY, x, y)
         popup = p
     }

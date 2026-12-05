@@ -26,10 +26,6 @@
         <item name="android:windowEnterAnimation">@null</item>
         <item name="android:windowExitAnimation">@anim/menu_exit</item>
     </style>
-    <style name="PopupGrow">
-        <item name="android:windowEnterAnimation">@anim/popup_enter</item>
-        <item name="android:windowExitAnimation">@anim/popup_exit</item>
-    </style>
     <!-- Painel inferior: sobe ao abrir e desce ao fechar. -->
     <style name="SheetWindow">
         <item name="android:windowEnterAnimation">@anim/sheet_in</item>
