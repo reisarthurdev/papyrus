@@ -206,6 +206,9 @@ class BottomSheet(private val activity: Activity, dark: Boolean) {
     /** Troca cores/conteúdo com fade (mesma duração do fade do livro). */
     fun crossfade(change: () -> Unit) = crossfade(frame, box, change = change)
 
+    /** O painel como área de fade, para trocar junto com outra (veja [crossfade] com lista). */
+    val fadeTarget get() = FadeTarget(frame, box)
+
     fun setOnDismissListener(l: (() -> Unit)?) = dialog.setOnDismissListener(l?.let { f -> android.content.DialogInterface.OnDismissListener { f() } })
     fun show() = dialog.show()
     fun dismiss() = dialog.dismiss()

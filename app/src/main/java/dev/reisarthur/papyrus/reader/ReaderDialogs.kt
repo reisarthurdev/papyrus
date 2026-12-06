@@ -14,6 +14,8 @@ import dev.reisarthur.papyrus.data.Prefs
 import dev.reisarthur.papyrus.dict.Definitions
 import dev.reisarthur.papyrus.dict.Dictionary
 import dev.reisarthur.papyrus.dict.LookupResult
+import dev.reisarthur.papyrus.ui.FadeTarget
+import dev.reisarthur.papyrus.ui.crossfade
 import dev.reisarthur.papyrus.ui.AppColors
 import dev.reisarthur.papyrus.ui.HighlightColor
 import dev.reisarthur.papyrus.ui.ReaderTheme
@@ -181,7 +183,10 @@ object ReaderDialogs {
     // ---------------- Texto e exibição ----------------
 
     interface SettingsListener {
+        /** Aplica o tema novo (sem animar: o painel faz um fade só, cobrindo os dois). */
         fun onThemeChanged()
+        /** Área do livro que troca de tema junto com o painel. */
+        fun themeFadeTarget(): FadeTarget? = null
         fun onLayoutChanged()
         fun onClosed() {}
     }
@@ -217,9 +222,10 @@ object ReaderDialogs {
                 setOnClickListener {
                     if (t == Prefs.theme) return@setOnClickListener
                     Prefs.theme = t
-                    listener.onThemeChanged()
-                    // mesmo painel, novas cores, com o mesmo fade do livro: nada pula
-                    sheet.crossfade {
+                    // livro e painel num fade só: as duas fotos antes, a troca, e um animador
+                    // para as duas (antes eram dois fades e um começava depois do outro)
+                    crossfade(listOfNotNull(listener.themeFadeTarget(), sheet.fadeTarget)) {
+                        listener.onThemeChanged()
                         sheet.recolor(t.isDark)
                         sheet.setContent(buildSettings(activity, isPdf, pdfHasText, listener, sheet))
                     }

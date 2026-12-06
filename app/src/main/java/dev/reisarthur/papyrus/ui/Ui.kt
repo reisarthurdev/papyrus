@@ -270,13 +270,46 @@ fun Context.flatButton(label: String, color: Int = appColors.accent, onClick: ()
         setOnClickListener { onClick() }
     }
 
+/** Uma área a trocar com fade: [target] dentro de [container] (veja [crossfade]). */
+class FadeTarget(val container: android.widget.FrameLayout, val target: View, val keep: View? = null)
+
 /**
  * Transição em fade: tira uma "foto" de [target], cobre a tela com ela, aplica [change] por baixo
  * e faz a foto sumir aos poucos. Serve para qualquer troca visual brusca (ex.: tema).
  * [container] precisa ser um FrameLayout que contém [target] (ou o próprio [target]).
  */
-fun crossfade(container: android.widget.FrameLayout, target: View, durationMs: Long = 220, keep: View? = null, change: () -> Unit) {
-    if (target.width == 0 || target.height == 0) { change(); return }
+fun crossfade(container: android.widget.FrameLayout, target: View, durationMs: Long = 220, keep: View? = null, change: () -> Unit) =
+    crossfade(listOf(FadeTarget(container, target, keep)), durationMs, change)
+
+/**
+ * Fade de várias áreas ao mesmo tempo (ex.: o livro e o painel de tema, que são janelas
+ * diferentes). Todas as "fotos" são tiradas antes de [change], que roda uma vez só (o trabalho
+ * pesado fica antes da animação começar), e um único animador apaga todas juntas: nenhuma área
+ * troca um quadro antes da outra.
+ */
+fun crossfade(targets: List<FadeTarget>, durationMs: Long = 220, change: () -> Unit) {
+    val covers = targets.mapNotNull { coverFor(it) }
+    change()
+    if (covers.isEmpty()) return
+    android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
+        duration = durationMs
+        interpolator = android.view.animation.DecelerateInterpolator()
+        addUpdateListener { a -> covers.forEach { it.second.alpha = a.animatedValue as Float } }
+        addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                covers.forEach { (shot, cover) -> (cover.parent as? ViewGroup)?.removeView(cover); shot.recycle() }
+            }
+        })
+        start()
+    }
+}
+
+/** Põe por cima do alvo uma "foto" dele como está agora (null se ainda não tem tamanho). */
+private fun coverFor(t: FadeTarget): Pair<android.graphics.Bitmap, android.widget.ImageView>? {
+    val target = t.target
+    val container = t.container
+    val keep = t.keep
+    if (target.width == 0 || target.height == 0) return null
     val shot = android.graphics.Bitmap.createBitmap(target.width, target.height, android.graphics.Bitmap.Config.ARGB_8888)
     target.draw(android.graphics.Canvas(shot))
     // [keep]: um "buraco" na foto onde está essa view; a versão nova dela aparece direto, sem
@@ -304,11 +337,7 @@ fun crossfade(container: android.widget.FrameLayout, target: View, durationMs: L
         scaleX = target.scaleX; scaleY = target.scaleY
     }
     container.addView(cover, android.widget.FrameLayout.LayoutParams(target.width, target.height))
-    change()
-    cover.animate().alpha(0f).setDuration(durationMs)
-        .setInterpolator(android.view.animation.DecelerateInterpolator())
-        .withEndAction { container.removeView(cover); shot.recycle() }
-        .start()
+    return shot to cover
 }
 
 /** Sem barras de rolagem (o app não mostra nenhuma; o tema já as deixa invisíveis, isto garante). */

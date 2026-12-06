@@ -37,6 +37,7 @@ import dev.reisarthur.papyrus.data.Locator
 import dev.reisarthur.papyrus.data.Prefs
 import dev.reisarthur.papyrus.data.TocEntry
 import dev.reisarthur.papyrus.library.TocIO
+import dev.reisarthur.papyrus.ui.FadeTarget
 import dev.reisarthur.papyrus.ui.LoadingIndicator
 import dev.reisarthur.papyrus.ui.revealMenu
 import dev.reisarthur.papyrus.ui.AppColors
@@ -52,7 +53,6 @@ import dev.reisarthur.papyrus.ui.horizontal
 import dev.reisarthur.papyrus.ui.oval
 import dev.reisarthur.papyrus.ui.ripple
 import dev.reisarthur.papyrus.ui.spacer
-import dev.reisarthur.papyrus.ui.crossfade
 import dev.reisarthur.papyrus.ui.roundRect
 import dev.reisarthur.papyrus.ui.text
 import dev.reisarthur.papyrus.ui.vertical
@@ -762,8 +762,9 @@ class ReaderActivity : Activity(),
         settingsOpen = true
         speculate()
         ReaderDialogs.showSettings(this, book.format == BookFormat.PDF, content?.hasText == true, object : ReaderDialogs.SettingsListener {
-            // fade do tema antigo para o novo (o painel faz o mesmo fade, no mesmo instante)
-            override fun onThemeChanged() = crossfade(root, root) { applyChromeTheme(); applyThemeNow() }
+            // o painel faz o fade do livro e dele mesmo juntos; aqui só aplica o tema
+            override fun onThemeChanged() { applyChromeTheme(); applyThemeNow() }
+            override fun themeFadeTarget() = FadeTarget(root, root)
             override fun onLayoutChanged() = scheduleRelayout()
             override fun onClosed() { settingsOpen = false }
         })
