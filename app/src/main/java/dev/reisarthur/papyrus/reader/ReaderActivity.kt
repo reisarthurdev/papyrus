@@ -483,6 +483,8 @@ class ReaderActivity : Activity(),
         val c = colors
         val marked = overlappingSelection()
         val markedColor = marked.firstOrNull()?.color
+        // definição só faz sentido para uma palavra (frase marcada ou várias palavras: não)
+        val word = Definitions.singleWord(selectedText())
         val box = vertical(dp(6)).apply {
             background = roundRect(c.surfaceContainer, dpf(16))
             elevation = dpf(3)
@@ -494,13 +496,15 @@ class ReaderActivity : Activity(),
             val ring = if (hc.ordinal == markedColor) c.onSurface else Color.TRANSPARENT
             ReaderDialogs.colorDot(this, hc, ring) { applyColor(hc.ordinal) }
         }
-        box.addView(evenRow(dots) { LinearLayout.LayoutParams(dp(30), dp(30)).apply { setMargins(dp(8), dp(6), dp(8), dp(4)) } }, LinearLayout.LayoutParams(-1, -2))
+        // cores centralizadas na vertical: 10 dp acima (6 do padding da caixa + 4, ou 6 da margem
+        // da prévia + 4) e 10 dp abaixo até a linha (6 + 4)
+        box.addView(evenRow(dots) { LinearLayout.LayoutParams(dp(30), dp(30)).apply { setMargins(dp(8), dp(4), dp(8), dp(6)) } }, LinearLayout.LayoutParams(-1, -2))
         // linha fina separando as cores das outras opções
         box.addView(View(this).apply { setBackgroundColor(c.outlineVariant) },
             LinearLayout.LayoutParams(-1, maxOf(1, dp(1) / 2 + 1)).apply { setMargins(dp(12), dp(4), dp(12), dp(2)) })
         val buttons = buildList {
             add(ReaderDialogs.menuButton(this@ReaderActivity, "Nota", c.primary) { noteForSelection() })
-            add(ReaderDialogs.menuButton(this@ReaderActivity, "Definição", c.primary) { defineSelection() })
+            if (word != null) add(ReaderDialogs.menuButton(this@ReaderActivity, "Definição", c.primary) { defineSelection() })
             add(ReaderDialogs.menuButton(this@ReaderActivity, "Copiar", c.primary) { copySelection() })
             if (marked.isNotEmpty()) add(ReaderDialogs.menuButton(this@ReaderActivity, "Excluir marcação", c.primary) { removeMarking() })
         }
@@ -509,7 +513,7 @@ class ReaderActivity : Activity(),
 
         // uma palavra só selecionada: prévia da definição no topo do menu (largura do menu, 3
         // linhas fixas para o menu não mudar de tamanho quando a definição chegar)
-        Definitions.singleWord(selectedText())?.let { word ->
+        word?.let { word ->
             val width = maxOf(box.measuredWidth, dp(280)).coerceAtMost(root.width - dp(16))
             box.addView(definitionPreview(word, width), 0, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(6), dp(4), dp(6), dp(6)) })
             box.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
