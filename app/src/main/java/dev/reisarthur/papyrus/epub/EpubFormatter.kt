@@ -286,7 +286,7 @@ class EpubFormatter(
          * Marca gravada junto do livro formatado. Muda quando o formatador muda de um jeito que
          * pede refazer os livros já importados (v2: blocos "display: inline" do CSS; v3: cada linha de tabela é um parágrafo).
          */
-        const val FORMAT_MARKER = "epub.v3"
+        const val FORMAT_MARKER = "epub.v4" // v4: prosa cortada sem ponto junta com o próximo parágrafo
 
         /** Parágrafos que são só um separador de ficha técnica. */
         private val DIVIDERS = setOf("|", "│", "¦")
@@ -372,9 +372,21 @@ internal object Cleanup {
         // ou se os pedaços têm alinhamentos diferentes (sinal claro de texto picado por conversor)
         val misaligned = a.kind != b.kind || a.kind == Block.Kind.CENTER || a.kind == Block.Kind.RIGHT
         if (a.flags and Block.TIGHT != 0 && at.length < 45 && !misaligned) return false
-        val lastWord = at.substringAfterLast(' ').lowercase()
-        return bt.first().isLowerCase() || lastWord in FUNCTION_WORDS || last == ','
+        val lastWord = at.substringAfterLast(' ')
+        // texto corrido que termina numa palavra minúscula, sem pontuação, foi cortado no meio da
+        // frase, mesmo que o próximo pedaço comece com maiúscula ("Um dos primeiros deles foi" +
+        // "Zenão de Cítio..."). Só vale para prosa de verdade, com outra frase terminada antes:
+        // listas de livros e fichas técnicas ("Revisão | Fulano") também não têm ponto final.
+        val cutProse = at.length >= MIN_PROSE && lastWord.first().isLowerCase() &&
+            '|' !in at && NEXT_SENTENCE.containsMatchIn(at)
+        return bt.first().isLowerCase() || lastWord.lowercase() in FUNCTION_WORDS || last == ',' || cutProse
     }
+
+    /** Tamanho a partir do qual um parágrafo sem ponto final é tratado como prosa cortada. */
+    private const val MIN_PROSE = 60
+
+    /** Fim de frase seguido de outra frase ("encontrar-se. Um dos..."). */
+    private val NEXT_SENTENCE = Regex("[.!?…][”»\"’)]?\\s+[\"“«(]?\\p{Lu}")
 
     private fun merge(a: Block.Para, b: Block.Para): Block.Para {
         val runs = a.runs.toMutableList()

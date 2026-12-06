@@ -33,6 +33,19 @@ class FormatterParagraphTest {
     }
 
     @Test
+    fun prosaCortadaNoMeioDaFraseJunta() {
+        val p = paragraphs(
+            "<p>O nome vem de stoa, onde esses filósofos costumavam encontrar-se. Um dos primeiros deles foi</p>" +
+                "<p>Zenão de Cítio (334-262 a.C.). Os primeiros estoicos gregos.</p>" +
+                "<p>Capítulo dois</p><p>Texto novo.</p>",
+        )
+        assertEquals(listOf(
+            "O nome vem de stoa, onde esses filósofos costumavam encontrar-se. Um dos primeiros deles foi Zenão de Cítio (334-262 a.C.). Os primeiros estoicos gregos.",
+            "Capítulo dois", "Texto novo.",
+        ), p)
+    }
+
+    @Test
     fun paragrafosNormaisContinuamSeparados() {
         assertEquals(listOf("Um.", "Dois."), paragraphs("<p>Um.</p><p>Dois.</p>"))
     }
