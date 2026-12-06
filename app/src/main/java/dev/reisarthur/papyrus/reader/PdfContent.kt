@@ -224,11 +224,11 @@ class PdfContent(context: Context, uri: Uri, dataDir: File, private val toc: Lis
             colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setScale(0.88f, 0.88f, 0.88f, 1f) })
         }
 
-        /** Branco vira preto puro e preto vira #D9D9D9 (sem contraste estourado). */
+        /** Branco vira preto puro e preto vira #C8C8C8, o mesmo cinza do texto do tema escuro. */
         val INVERT = ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
-            -0.85f, 0f, 0f, 0f, 217f,
-            0f, -0.85f, 0f, 0f, 217f,
-            0f, 0f, -0.85f, 0f, 217f,
+            -0.784f, 0f, 0f, 0f, 200f,
+            0f, -0.784f, 0f, 0f, 200f,
+            0f, 0f, -0.784f, 0f, 200f,
             0f, 0f, 0f, 1f, 0f,
         )))
     }

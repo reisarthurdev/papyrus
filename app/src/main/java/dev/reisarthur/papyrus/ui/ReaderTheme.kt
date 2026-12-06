@@ -3,7 +3,7 @@ package dev.reisarthur.papyrus.ui
 import android.graphics.Color
 
 /**
- * Temas de leitura. O escuro usa fundo preto e texto levemente acinzentado (#D9D9D9),
+ * Temas de leitura. O escuro usa fundo preto e texto levemente acinzentado (#C8C8C8),
  * evitando o contraste "estourado" de branco puro sobre preto.
  */
 enum class ReaderTheme(
