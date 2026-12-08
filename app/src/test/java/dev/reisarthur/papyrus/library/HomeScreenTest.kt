@@ -79,7 +79,7 @@ class HomeScreenTest {
         findText(root, "Biblioteca").last().let { tap(it.parent as View) }
         shadowOf(android.os.Looper.getMainLooper()).idle()
         val found = ArrayList<View>()
-        root.findViewsWithText(found, "Pesquisar livros", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        root.findViewsWithText(found, "Pesquisar na biblioteca", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
         found.first().performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
         val input = findEdit(root)!!
