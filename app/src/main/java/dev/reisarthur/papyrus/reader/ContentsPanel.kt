@@ -63,27 +63,32 @@ class ContentsPanel(
     fun show(initialTab: Int = 0) {
         val root = activity.vertical()
         root.fitsSystemWindows = true
-        val bar = activity.horizontal().apply { setPadding(activity.dp(4), activity.dp(6), activity.dp(12), 0) }
+        // X e abas na mesma linha, dividindo a largura
+        val tabs = activity.horizontal().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(activity.dp(12), activity.dp(8), activity.dp(12), activity.dp(8))
+        }
         // X destacado: círculo na cor de destaque (mais saturada) por trás, como botão tonal
-        bar.addView(ImageView(activity).apply {
+        tabs.addView(ImageView(activity).apply {
             setImageResource(R.drawable.ic_close)
             setColorFilter(colors.onPrimaryContainer)
             setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
             ripple(colors.stateLayer(colors.onPrimaryContainer), oval(colors.primaryContainer))
             setOnClickListener { dialog.dismiss() }
-        }, LinearLayout.LayoutParams(activity.dp(40), activity.dp(40)).apply { setMargins(activity.dp(8), activity.dp(4), 0, activity.dp(4)) })
-        root.addView(bar)
+        }, LinearLayout.LayoutParams(activity.dp(40), activity.dp(40)).apply { marginEnd = activity.dp(8) })
 
-        val tabs = activity.horizontal().apply { setPadding(activity.dp(12), 0, activity.dp(12), activity.dp(8)) }
         val labels = listOf("Sumário", "Marcadores (${bookmarks.size})", "Notas (${annotations.size})")
         tabViews = labels.mapIndexed { i, label ->
             activity.text(label, 14f, colors.onSurfaceVariant, bold = true).apply {
                 gravity = Gravity.CENTER
-                setPadding(activity.dp(8), activity.dp(10), activity.dp(8), activity.dp(10))
+                setPadding(activity.dp(6), activity.dp(10), activity.dp(6), activity.dp(10))
+                // com o X dividindo a linha sobra menos espaço: o texto diminui um pouco em vez de quebrar
+                maxLines = 1
+                setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 // a pílula é o fundo do próprio texto: anima sem mexer no tamanho de nada
                 background = PillDrawable(colors.secondaryContainer, activity.dpf(20))
                 setOnClickListener { pager.select(i, animate = true); highlight(i) }
-            }.also { tabs.addView(it, weight().apply { marginEnd = activity.dp(6) }) }
+            }.also { tabs.addView(it, weight().apply { if (i < labels.lastIndex) marginEnd = activity.dp(4) }) }
         }
         root.addView(tabs, matchWrap())
 

@@ -812,15 +812,15 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
      */
     override fun bookOptions(book: Book) {
         val options = buildList {
-            add(SheetOption(R.drawable.ic_edit, "Renomear", "Mudar o título e o autor") { showRename(book) })
-            add(SheetOption(R.drawable.ic_shelves, "Adicionar à estante", "Organizar nas suas estantes") { chooseShelf(book) })
+            add(SheetOption(R.drawable.ic_edit, "Renomear") { showRename(book) })
+            add(SheetOption(R.drawable.ic_shelves, "Adicionar à estante") { chooseShelf(book) })
             if (book.status == BookStatus.FAILED) {
                 add(SheetOption(R.drawable.ic_refresh, "Tentar importar de novo") { LibraryManager.reimport(this@LibraryActivity, book.id) })
             }
             if (book.status == BookStatus.READY) {
-                add(SheetOption(R.drawable.ic_toc, "Sumário, marcadores e notas", "Abrir direto no painel do livro") { openBook(book, contents = true) })
+                add(SheetOption(R.drawable.ic_toc, "Sumário, marcadores e notas") { openBook(book, contents = true) })
             }
-            add(SheetOption(R.drawable.ic_delete, "Excluir", "Apagar o arquivo, as notas e os marcadores") { confirmDelete(book) })
+            add(SheetOption(R.drawable.ic_delete, "Excluir") { confirmDelete(book) })
         }
         showOptionsSheet(isNightMode(), book.title, options)
     }

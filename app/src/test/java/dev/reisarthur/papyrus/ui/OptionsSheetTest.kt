@@ -47,7 +47,7 @@ class OptionsSheetTest {
         val texts = ArrayList<TextView>()
         fun walk(v: View) { if (v is TextView) texts += v; if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i)) }
         walk(root)
-        assertTrue(texts.any { it.text == "Apagar o arquivo, as notas e os marcadores" })
+        assertTrue(texts.any { it.text == "Excluir" })
         (texts.first { it.text == "Renomear" }.parent.parent as View).performClick()
         assertEquals(true, renamed)
     }

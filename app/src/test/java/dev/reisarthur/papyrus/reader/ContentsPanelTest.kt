@@ -70,7 +70,7 @@ class ContentsPanelTest {
         assertTrue("o sumário devia aparecer", entry.isShown)
 
         // trocar de aba (com a animação da pílula) não pode mudar o tamanho das abas
-        (tab.parent as ViewGroup).getChildAt(2).performClick()
+        texts(root).first { it.text.startsWith("Notas") }.performClick()
         Thread.sleep(300)
         shadowOf(android.os.Looper.getMainLooper()).idle()
         root.measure(View.MeasureSpec.makeMeasureSpec(1233, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2673, View.MeasureSpec.EXACTLY))
