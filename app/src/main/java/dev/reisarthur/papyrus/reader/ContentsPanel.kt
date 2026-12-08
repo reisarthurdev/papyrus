@@ -75,20 +75,23 @@ class ContentsPanel(
             setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
             ripple(colors.stateLayer(colors.onPrimaryContainer), oval(colors.primaryContainer))
             setOnClickListener { dialog.dismiss() }
-        }, LinearLayout.LayoutParams(activity.dp(40), activity.dp(40)).apply { marginEnd = activity.dp(8) })
+        }, LinearLayout.LayoutParams(activity.dp(TAB_HEIGHT_DP), activity.dp(TAB_HEIGHT_DP)).apply { marginEnd = activity.dp(8) })
 
         val labels = listOf("Sumário", "Marcadores (${bookmarks.size})", "Notas (${annotations.size})")
         tabViews = labels.mapIndexed { i, label ->
             activity.text(label, 14f, colors.onSurfaceVariant, bold = true).apply {
                 gravity = Gravity.CENTER
-                setPadding(activity.dp(6), activity.dp(10), activity.dp(6), activity.dp(10))
+                setPadding(activity.dp(6), 0, activity.dp(6), 0)
                 // com o X dividindo a linha sobra menos espaço: o texto diminui um pouco em vez de quebrar
                 maxLines = 1
                 setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 // a pílula é o fundo do próprio texto: anima sem mexer no tamanho de nada
                 background = PillDrawable(colors.secondaryContainer, activity.dpf(20))
                 setOnClickListener { pager.select(i, animate = true); highlight(i) }
-            }.also { tabs.addView(it, weight().apply { if (i < labels.lastIndex) marginEnd = activity.dp(4) }) }
+            }.also {
+                // mesma altura do círculo do X: pílulas e botão alinhados, do mesmo tamanho
+                tabs.addView(it, LinearLayout.LayoutParams(0, activity.dp(TAB_HEIGHT_DP), 1f).apply { if (i < labels.lastIndex) marginEnd = activity.dp(4) })
+            }
         }
         root.addView(tabs, matchWrap())
 
@@ -312,6 +315,8 @@ class ContentsPanel(
     }
 
     private companion object {
+        /** Altura das pílulas das abas e diâmetro do círculo do X. */
+        const val TAB_HEIGHT_DP = 40
         val PAGE_RANGE = Regex("(?<=\\d)\\s*a\\s*(?=\\d)")
     }
 }
