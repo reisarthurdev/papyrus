@@ -19,6 +19,8 @@ import dev.reisarthur.papyrus.data.Locator
 import dev.reisarthur.papyrus.data.TocEntry
 import dev.reisarthur.papyrus.dict.Definitions
 import dev.reisarthur.papyrus.library.SwipePager
+import dev.reisarthur.papyrus.ui.oval
+import dev.reisarthur.papyrus.ui.ripple
 import dev.reisarthur.papyrus.ui.AppColors
 import dev.reisarthur.papyrus.ui.HighlightColor
 import dev.reisarthur.papyrus.ui.dp
@@ -62,12 +64,14 @@ class ContentsPanel(
         val root = activity.vertical()
         root.fitsSystemWindows = true
         val bar = activity.horizontal().apply { setPadding(activity.dp(4), activity.dp(6), activity.dp(12), 0) }
+        // X destacado: círculo na cor de destaque (mais saturada) por trás, como botão tonal
         bar.addView(ImageView(activity).apply {
             setImageResource(R.drawable.ic_close)
-            setColorFilter(colors.text)
-            setPadding(activity.dp(12), activity.dp(12), activity.dp(12), activity.dp(12))
+            setColorFilter(colors.onPrimaryContainer)
+            setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
+            ripple(colors.stateLayer(colors.onPrimaryContainer), oval(colors.primaryContainer))
             setOnClickListener { dialog.dismiss() }
-        })
+        }, LinearLayout.LayoutParams(activity.dp(40), activity.dp(40)).apply { setMargins(activity.dp(8), activity.dp(4), 0, activity.dp(4)) })
         root.addView(bar)
 
         val tabs = activity.horizontal().apply { setPadding(activity.dp(12), 0, activity.dp(12), activity.dp(8)) }

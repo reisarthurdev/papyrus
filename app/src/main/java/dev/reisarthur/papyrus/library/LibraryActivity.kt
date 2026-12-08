@@ -25,6 +25,8 @@ import dev.reisarthur.papyrus.data.Database
 import dev.reisarthur.papyrus.data.Prefs
 import dev.reisarthur.papyrus.data.Shelf
 import dev.reisarthur.papyrus.reader.ReaderActivity
+import dev.reisarthur.papyrus.ui.showOptionsSheet
+import dev.reisarthur.papyrus.ui.SheetOption
 import dev.reisarthur.papyrus.ui.LoadingIndicator
 import dev.reisarthur.papyrus.ui.MenuEntry
 import dev.reisarthur.papyrus.ui.alert
@@ -236,7 +238,11 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         root.setOnApplyWindowInsetsListener { v, insets ->
             val (top, bottom) = systemBarInsets(insets)
             v.setPadding(0, top, 0, 0)
-            nav.setPadding(0, 0, 0, bottom)
+            // ícones no meio da barra inteira (do topo dela até a borda do telefone, contando a
+            // área dos gestos): a sobra se divide igual em cima e embaixo. O recuo fica nos
+            // próprios itens, então tocar nessa sobra também troca de aba.
+            val spare = dp(NAV_ITEM_SPACE_DP) + bottom
+            for (i in 0 until nav.childCount) nav.getChildAt(i).setPadding(0, spare / 2, 0, spare - spare / 2)
             insets
         }
         if (Build.VERSION.SDK_INT >= 30) {
@@ -259,6 +265,9 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         var iconColor = 0
     }
     private val navItems = ArrayList<NavItem>()
+
+    /** Espaço vertical em volta do ícone + texto de cada aba (soma de cima e de baixo), sem a área dos gestos. */
+    private val NAV_ITEM_SPACE_DP = 28
 
     /**
      * Barra de navegação do Material 3: ícone sobre uma "pílula" que acende na aba ativa.
@@ -292,7 +301,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             }
             val item = vertical().apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(0, dp(12), 0, dp(16))
+                setPadding(0, dp(NAV_ITEM_SPACE_DP) / 2, 0, dp(NAV_ITEM_SPACE_DP) / 2) // ajustado pelos insets
                 addView(indicator, LinearLayout.LayoutParams(dp(64), dp(32)))
                 addView(text, LinearLayout.LayoutParams(-2, -2))
                 // o toque é tratado aqui mesmo (sem depender do "clique" do Android, que se perdia
@@ -802,23 +811,24 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
      * falhou (é o único jeito de recuperá-lo); nos outros, as opções são as do dia a dia.
      */
     override fun bookOptions(book: Book) {
-        val options = buildList<Pair<String, () -> Unit>> {
-            add("Renomear" to { showRename(book) })
-            add("Adicionar à estante" to { chooseShelf(book) })
-            if (book.status == BookStatus.FAILED) add("Tentar importar de novo" to { LibraryManager.reimport(this@LibraryActivity, book.id) })
-            if (book.status == BookStatus.READY) add("Sumário, marcadores e notas" to { openBook(book, contents = true) })
-            add("Excluir" to { confirmDelete(book) })
+        val options = buildList {
+            add(SheetOption(R.drawable.ic_edit, "Renomear", "Mudar o título e o autor") { showRename(book) })
+            add(SheetOption(R.drawable.ic_shelves, "Adicionar à estante", "Organizar nas suas estantes") { chooseShelf(book) })
+            if (book.status == BookStatus.FAILED) {
+                add(SheetOption(R.drawable.ic_refresh, "Tentar importar de novo") { LibraryManager.reimport(this@LibraryActivity, book.id) })
+            }
+            if (book.status == BookStatus.READY) {
+                add(SheetOption(R.drawable.ic_toc, "Sumário, marcadores e notas", "Abrir direto no painel do livro") { openBook(book, contents = true) })
+            }
+            add(SheetOption(R.drawable.ic_delete, "Excluir", "Apagar o arquivo, as notas e os marcadores") { confirmDelete(book) })
         }
-        alert(isNightMode())
-            .setTitle(book.title)
-            .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second() }
-            .show()
+        showOptionsSheet(isNightMode(), book.title, options)
     }
 
     /** Menu do ⋮ de cada linha da lista. */
     override fun bookMenu(anchor: View, book: Book) {
         showM3Menu(anchor, isNightMode(), listOf(
-            MenuEntry(R.drawable.ic_text, "Renomear") { showRename(book) },
+            MenuEntry(R.drawable.ic_edit, "Renomear") { showRename(book) },
             MenuEntry(R.drawable.ic_shelves, "Adicionar à estante") { chooseShelf(book) },
             // um livro ainda importando (ou com falha) não tem o que mostrar: openBook avisa
             MenuEntry(R.drawable.ic_toc, "Sumário, marcadores e notas") { openBook(book, contents = true) },
@@ -884,7 +894,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
 
     override fun shelfMenu(anchor: View, shelf: Shelf) {
         showM3Menu(anchor, isNightMode(), listOf(
-            MenuEntry(R.drawable.ic_text, "Renomear") {
+            MenuEntry(R.drawable.ic_edit, "Renomear") {
                 prompt("Renomear estante", null, shelf.name) { name -> Bg.load({ db.renameShelf(shelf.id, name) }) { reload() } }
             },
             MenuEntry(R.drawable.ic_delete, "Excluir") {

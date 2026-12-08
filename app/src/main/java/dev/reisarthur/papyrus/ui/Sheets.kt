@@ -317,6 +317,52 @@ private const val STRETCH_ROOM_DP = 32
 
 fun Activity.bottomSheet(dark: Boolean, content: View): BottomSheet = BottomSheet(this, dark).apply { setContent(content) }
 
+/** Uma opção de [showOptionsSheet]: ícone, título e (opcional) uma linha explicando. */
+class SheetOption(val icon: Int, val title: String, val subtitle: String? = null, val action: () -> Unit)
+
+/**
+ * Painel de baixo com uma lista de opções em blocos separados por um vão fino (estilo Material 3
+ * Expressive): o primeiro bloco arredondado em cima, o último embaixo, os do meio quase retos.
+ */
+fun Activity.showOptionsSheet(dark: Boolean, title: String, options: List<SheetOption>) {
+    val colors = AppColors(dark)
+    val outer = dpf(28)
+    val inner = dpf(4)
+    val list = vertical().apply { setPadding(dp(16), 0, dp(16), dp(16)) }
+    val sheet = bottomSheet(dark, list)
+    list.addView(text(title, 22f, colors.onSurface).apply {
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        setPadding(dp(8), dp(4), dp(8), dp(16))
+    })
+    options.forEachIndexed { i, option ->
+        val top = if (i == 0) outer else inner
+        val bottom = if (i == options.lastIndex) outer else inner
+        val shape = roundRect(colors.surfaceContainerHigh, 0f).apply {
+            cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
+        }
+        val row = horizontal().apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            minimumHeight = dp(60)
+            setPadding(dp(22), dp(14), dp(20), dp(14))
+            ripple(colors.stateLayer(colors.onSurface), shape)
+            addView(android.widget.ImageView(context).apply {
+                setImageResource(option.icon)
+                setColorFilter(colors.onSurface)
+            }, android.widget.LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(20) })
+            addView(vertical().apply {
+                addView(text(option.title, 16f, colors.onSurface).apply {
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                })
+                option.subtitle?.let { addView(text(it, 14f, colors.onSurfaceVariant)) }
+            }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+            setOnClickListener { sheet.dismiss(); option.action() }
+        }
+        list.addView(row, android.widget.LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = dp(2) })
+    }
+    sheet.show()
+}
+
 /** Diálogo de tela cheia (busca, sumário). */
 fun Activity.fullScreenDialog(dark: Boolean, content: View): Dialog {
     val dialog = Dialog(

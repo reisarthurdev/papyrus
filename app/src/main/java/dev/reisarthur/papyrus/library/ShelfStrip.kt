@@ -41,7 +41,7 @@ class ShelfStrip(
     private val stripHeight = (168 * d).toInt()
     /** Quanto o dedo anda para passar de um livro ao próximo. */
     private val step = 110 * d
-    private val radius = narrow / 2f // ponta totalmente redonda nas faixas; cantos generosos no aberto
+    private val radius = 16 * d // cantos arredondados, mas sem virar ponta de pílula nas faixas
     private val easing = PathInterpolator(0.2f, 0f, 0f, 1f)
 
     private var pos = (lastOpen[shelfId] ?: 0).coerceIn(0, maxOf(0, items.lastIndex)).toFloat()
