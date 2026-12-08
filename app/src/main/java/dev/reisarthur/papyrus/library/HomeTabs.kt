@@ -663,6 +663,9 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
 
     private val folderPath = activity.text("", 16f, colors.onSurface)
 
+    /** Vão entre os botões de um par (fino, como num grupo de botões conectados do M3 Expressive). */
+    private val pairGap = activity.dp(2)
+
     private val content = activity.vertical().apply {
         setPadding(activity.dp(16), activity.dp(4), activity.dp(16), activity.dp(24))
 
@@ -684,7 +687,7 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
             // "Selecionar pasta" e "Reescanear" lado a lado, dividindo a largura
             addView(activity.horizontal().apply {
                 addView(tonalButton("Selecionar pasta") { host.pickFolder() },
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = activity.dp(8) })
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = pairGap })
                 addView(tonalButton("Reescanear") { host.rescan() }, LinearLayout.LayoutParams(0, -2, 1f))
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(16) })
         })
@@ -693,7 +696,7 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
             // importar e exportar lado a lado, dividindo a largura
             addView(activity.horizontal().apply {
                 addView(tonalButton("Importar dados") { host.importData() },
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = activity.dp(8) })
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = pairGap })
                 addView(tonalButton("Exportar dados") { host.exportData() }, LinearLayout.LayoutParams(0, -2, 1f))
             }, LinearLayout.LayoutParams(-1, -2))
         })
