@@ -22,7 +22,6 @@ import dev.reisarthur.papyrus.data.Book
 import dev.reisarthur.papyrus.data.BookStatus
 import dev.reisarthur.papyrus.data.Prefs
 import dev.reisarthur.papyrus.data.Shelf
-import dev.reisarthur.papyrus.ui.squishCornersOnPress
 import dev.reisarthur.papyrus.ui.AppColors
 import dev.reisarthur.papyrus.ui.MenuEntry
 import dev.reisarthur.papyrus.ui.showM3Menu
@@ -686,18 +685,18 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
             addView(outlinedField("Pasta de livros", folderPath) { host.pickFolder() })
             // "Selecionar pasta" e "Reescanear" lado a lado, dividindo a largura
             addView(activity.horizontal().apply {
-                addView(tonalButton("Selecionar pasta") { host.pickFolder() },
+                addView(tonalButton("Selecionar pasta", left = true) { host.pickFolder() },
                     LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = pairGap })
-                addView(tonalButton("Reescanear") { host.rescan() }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(tonalButton("Reescanear", left = false) { host.rescan() }, LinearLayout.LayoutParams(0, -2, 1f))
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(16) })
         })
 
         addView(card("Dados").apply {
             // importar e exportar lado a lado, dividindo a largura
             addView(activity.horizontal().apply {
-                addView(tonalButton("Importar dados") { host.importData() },
+                addView(tonalButton("Importar dados", left = true) { host.importData() },
                     LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = pairGap })
-                addView(tonalButton("Exportar dados") { host.exportData() }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(tonalButton("Exportar dados", left = false) { host.exportData() }, LinearLayout.LayoutParams(0, -2, 1f))
             }, LinearLayout.LayoutParams(-1, -2))
         })
     }
@@ -763,17 +762,24 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
     }
 
     /** Botão "tonal" do M3: pílula em secondaryContainer. */
-    private fun tonalButton(label: String, onClick: () -> Unit) = activity.text(label, 15f, colors.onSecondaryContainer).apply {
+    /** [left]: botão da esquerda do par (os cantos retos ficam do lado do outro botão). */
+    private fun tonalButton(label: String, left: Boolean, onClick: () -> Unit) = activity.text(label, 15f, colors.onSecondaryContainer).apply {
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         gravity = Gravity.CENTER
         setPadding(activity.dp(12), activity.dp(18), activity.dp(12), activity.dp(18))
         // dois botões dividindo a largura: o texto diminui um pouco em vez de quebrar a linha
         maxLines = 1
         setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-        val shape = roundRect(colors.secondaryContainer, activity.dpf(28))
+        // par "conectado" do M3 Expressive: cantos de fora bem arredondados, os do meio (de frente
+        // para o outro botão) quase retos, separados por um vão fino
+        val outer = activity.dpf(28)
+        val inner = activity.dpf(8)
+        val shape = roundRect(colors.secondaryContainer, 0f).apply {
+            // ordem: sup. esquerdo, sup. direito, inf. direito, inf. esquerdo (x e y de cada)
+            cornerRadii = if (left) floatArrayOf(outer, outer, inner, inner, inner, inner, outer, outer)
+            else floatArrayOf(inner, inner, outer, outer, outer, outer, inner, inner)
+        }
         ripple(colors.stateLayer(colors.onSecondaryContainer), shape)
-        // Material 3 Expressive: ao pressionar, os cantos ficam menos arredondados
-        squishCornersOnPress(shape, activity.dpf(12))
         setOnClickListener { onClick() }
     }
 }

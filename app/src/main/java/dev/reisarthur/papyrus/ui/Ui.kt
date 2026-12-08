@@ -261,32 +261,6 @@ fun View.ripple(rippleColor: Int, content: android.graphics.drawable.Drawable? =
     isFocusable = true
 }
 
-/**
- * Material 3 Expressive: enquanto o botão está pressionado, os cantos de [shape] (o fundo dele)
- * diminuem até [pressedRadius] e voltam ao soltar. Não consome o toque (clique e ripple seguem).
- */
-@android.annotation.SuppressLint("ClickableViewAccessibility")
-fun View.squishCornersOnPress(shape: android.graphics.drawable.GradientDrawable, pressedRadius: Float) {
-    val normal = shape.cornerRadius
-    var anim: android.animation.ValueAnimator? = null
-    fun animateTo(target: Float, ms: Long) {
-        anim?.cancel()
-        anim = android.animation.ValueAnimator.ofFloat(shape.cornerRadius, target).apply {
-            duration = ms
-            interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
-            addUpdateListener { shape.cornerRadius = it.animatedValue as Float; invalidate() }
-            start()
-        }
-    }
-    setOnTouchListener { _, e ->
-        when (e.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> animateTo(pressedRadius, 120)
-            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> animateTo(normal, 320)
-        }
-        false
-    }
-}
-
 /** Botão de texto simples no estilo "flat" do Material. */
 fun Context.flatButton(label: String, color: Int = appColors.accent, onClick: () -> Unit): TextView =
     text(label, 14f, color, bold = true).apply {
