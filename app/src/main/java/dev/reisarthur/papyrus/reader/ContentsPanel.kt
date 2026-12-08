@@ -19,7 +19,8 @@ import dev.reisarthur.papyrus.data.Locator
 import dev.reisarthur.papyrus.data.TocEntry
 import dev.reisarthur.papyrus.dict.Definitions
 import dev.reisarthur.papyrus.library.SwipePager
-import dev.reisarthur.papyrus.ui.oval
+import dev.reisarthur.papyrus.ui.SpringInterpolator
+import dev.reisarthur.papyrus.ui.CookieDrawable
 import dev.reisarthur.papyrus.ui.ripple
 import dev.reisarthur.papyrus.ui.AppColors
 import dev.reisarthur.papyrus.ui.HighlightColor
@@ -68,12 +69,12 @@ class ContentsPanel(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(activity.dp(12), activity.dp(8), activity.dp(12), activity.dp(8))
         }
-        // X destacado: círculo na cor de destaque (mais saturada) por trás, como botão tonal
+        // X destacado: "biscoito" na cor de destaque (mais saturada) por trás, X branco
         tabs.addView(ImageView(activity).apply {
             setImageResource(R.drawable.ic_close)
-            setColorFilter(colors.onPrimaryContainer)
+            setColorFilter(android.graphics.Color.WHITE)
             setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
-            ripple(colors.stateLayer(colors.onPrimaryContainer), oval(colors.primaryContainer))
+            ripple(colors.stateLayer(android.graphics.Color.WHITE), CookieDrawable(colors.primaryContainer))
             setOnClickListener { dialog.dismiss() }
         }, LinearLayout.LayoutParams(activity.dp(TAB_HEIGHT_DP), activity.dp(TAB_HEIGHT_DP)).apply { marginEnd = activity.dp(8) })
 
@@ -89,6 +90,7 @@ class ContentsPanel(
                 // pequenos; o escolhido vira uma pílula inteira
                 background = android.graphics.drawable.GradientDrawable().apply { cornerRadii = tabRadii(i, labels.size, 0f) }
                 setOnClickListener { pager.select(i, animate = true); highlight(i) }
+                pressSquish(i)
             }.also {
                 // mesma altura do círculo do X: pílulas e botão alinhados, do mesmo tamanho
                 tabs.addView(it, LinearLayout.LayoutParams(0, activity.dp(TAB_HEIGHT_DP), 1f).apply { if (i < labels.lastIndex) marginEnd = activity.dp(2) })
@@ -139,6 +141,43 @@ class ContentsPanel(
             (argb.evaluate(selected, colors.onSurfaceVariant, colors.onSecondaryContainer) as Int)
     }
 
+    /** Peso (largura relativa) de cada aba agora; o dedo em cima de uma a alarga e aperta as vizinhas. */
+    private val tabWeights = FloatArray(3) { 1f }
+    private var squish: android.animation.ValueAnimator? = null
+
+    /**
+     * Grupo conectado do M3 Expressive: enquanto o dedo está em cima, a aba alarga e as vizinhas
+     * cedem espaço; ao soltar, todas voltam com uma mola. Não consome o toque (o clique segue).
+     */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun TextView.pressSquish(index: Int) = setOnTouchListener { _, e ->
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN ->
+                animateWeights(FloatArray(tabWeights.size) { if (it == index) 1.2f else 0.9f }, SpringInterpolator(0.6f), 260)
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                animateWeights(FloatArray(tabWeights.size) { 1f }, SpringInterpolator(), 560)
+        }
+        false
+    }
+
+    private fun animateWeights(target: FloatArray, curve: android.view.animation.Interpolator, ms: Long) {
+        squish?.cancel()
+        val from = tabWeights.copyOf()
+        squish = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = ms
+            interpolator = curve
+            addUpdateListener { a ->
+                val f = a.animatedValue as Float
+                tabViews.forEachIndexed { k, v ->
+                    tabWeights[k] = (from[k] + (target[k] - from[k]) * f).coerceAtLeast(0.5f)
+                    (v.layoutParams as LinearLayout.LayoutParams).weight = tabWeights[k]
+                }
+                (tabViews.first().parent as View).requestLayout()
+            }
+            start()
+        }
+    }
+
     /** Quanto cada aba está "escolhida" agora (0 a 1), para a animação partir de onde está. */
     private val tabState = FloatArray(3)
 
@@ -158,15 +197,20 @@ class ContentsPanel(
             v.setTextColor(fg)
         }
         if (first) { tabViews.forEachIndexed { k, v -> apply(k, v, if (k == i) 1f else 0f) }; return }
+        val chosen = tabViews[i]
         android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 260
-            interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+            duration = 520
+            interpolator = SpringInterpolator()
             addUpdateListener { a ->
-                val f = a.animatedValue as Float
+                // a mola passa de 1 e volta: cantos e cores ficam no limite, o "pulo" fica no tamanho
+                val f = (a.animatedValue as Float).coerceIn(0f, 1f)
                 tabViews.forEachIndexed { k, v ->
                     val target = if (k == i) 1f else 0f
                     apply(k, v, from[k] + (target - from[k]) * f)
                 }
+                // a aba escolhida "pula": cresce um pouco e assenta junto com a mola
+                val pop = 1f + 0.07f * kotlin.math.sin(Math.PI * a.animatedFraction).toFloat() * (1 - a.animatedFraction)
+                chosen.scaleX = pop; chosen.scaleY = pop
             }
             start()
         }

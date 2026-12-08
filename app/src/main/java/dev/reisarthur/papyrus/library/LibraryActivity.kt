@@ -217,7 +217,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         // botão "+" das Estantes, por cima das páginas no canto de baixo
         addShelfButton = ImageView(this).apply {
             setImageResource(R.drawable.ic_add)
-            setColorFilter(colors.onPrimaryContainer)
+            setColorFilter(Color.WHITE)
             setPadding(dp(16), dp(16), dp(16), dp(16))
             ripple(colors.stateLayer(colors.onPrimaryContainer), roundRect(colors.primaryContainer, dpf(16)))
             elevation = dpf(3)
