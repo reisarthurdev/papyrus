@@ -170,7 +170,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             setColorFilter(colors.onSurfaceVariant)
             setPadding(dp(12), dp(12), dp(12), dp(12))
             ripple(colors.stateLayer(colors.onSurface), mask = oval(Color.WHITE))
-            contentDescription = "Pesquisar livros"
+            contentDescription = "Pesquisar na biblioteca"
             setOnClickListener { openSearch() }
         }
         bar.addView(searchButton, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = -dp(12) })
@@ -376,13 +376,15 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         visibility = View.INVISIBLE // sempre ocupa o lugar (nada se mexe ao abrir)
         gravity = Gravity.CENTER_VERTICAL
         background = roundRect(colors.surfaceContainerHighest, dpf(24))
-        setPadding(dp(16), 0, dp(4), 0)
+        // sem recuo à direita: o círculo do X (48 dp, a altura do campo) vira a ponta arredondada
+        // do próprio campo, sem sobrar faixa entre os dois
+        setPadding(dp(16), 0, 0, 0)
         addView(ImageView(context).apply {
             setImageResource(R.drawable.ic_search)
             setColorFilter(colors.onSurfaceVariant)
         }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(12) })
         searchInput = android.widget.EditText(context).apply {
-            hint = "Pesquisar livros"
+            hint = "Pesquisar na biblioteca"
             setHintTextColor(colors.onSurfaceVariant)
             setTextColor(colors.onSurface)
             textSize = 17f
