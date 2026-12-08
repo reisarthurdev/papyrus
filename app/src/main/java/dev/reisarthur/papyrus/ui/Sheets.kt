@@ -545,7 +545,7 @@ fun Switch.tintM3(colors: AppColors) {
 
 /**
  * Interruptor do Material 3 (o Switch do Android é o antigo, fininho): trilho de 52×32dp e uma
- * bolinha que cresce e desliza ao ligar, com as cores passando suavemente.
+ * bolinha com ícone (X desligado, ✓ ligado) que desliza ao ligar, com as cores passando suavemente.
  */
 class M3Switch(context: android.content.Context, private val colors: AppColors) : View(context) {
     var isChecked = false
@@ -594,13 +594,40 @@ class M3Switch(context: android.content.Context, private val colors: AppColors) 
             canvas.drawRoundRect(d, d, w - d, h - d, r - d, r - d, paint)
             paint.alpha = 255
         }
-        // bolinha: 16dp desligada, 24dp ligada, do lado esquerdo para o direito
+        // bolinha com ícone (variante do M3 com ícones): 24dp nos dois estados, da esquerda para
+        // a direita; dentro, o X (desligado) se desfaz enquanto o ✓ (ligado) aparece
         paint.style = android.graphics.Paint.Style.FILL
-        val radius = (8 + 4 * t) * d
         val cx = r + (w - 2 * r) * t
+        val cy = h / 2
         paint.color = argb.evaluate(t, colors.outline, colors.onPrimary) as Int
-        canvas.drawCircle(cx, h / 2, radius, paint)
+        canvas.drawCircle(cx, cy, 12 * d, paint)
+
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = 2 * d
+        paint.strokeCap = android.graphics.Paint.Cap.ROUND
+        paint.strokeJoin = android.graphics.Paint.Join.ROUND
+        paint.color = argb.evaluate(t, colors.surfaceContainerHighest, colors.onPrimaryContainer) as Int
+        val color = paint.color
+        if (t < 1f) {
+            paint.alpha = (255 * (1 - t)).toInt()
+            val s = 4 * d * (1 - 0.4f * t) // encolhe enquanto some
+            canvas.drawLine(cx - s, cy - s, cx + s, cy + s, paint)
+            canvas.drawLine(cx + s, cy - s, cx - s, cy + s, paint)
+        }
+        if (t > 0f) {
+            paint.color = color
+            paint.alpha = (255 * t).toInt()
+            icon.rewind()
+            val k = d * (0.6f + 0.4f * t) // cresce enquanto aparece
+            icon.moveTo(cx - 4.5f * k, cy + 0.2f * k)
+            icon.lineTo(cx - 1.3f * k, cy + 3.4f * k)
+            icon.lineTo(cx + 4.8f * k, cy - 3.2f * k)
+            canvas.drawPath(icon, paint)
+        }
+        paint.alpha = 255
     }
+
+    private val icon = android.graphics.Path()
 }
 
 /**

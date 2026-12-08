@@ -588,9 +588,11 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         repaint(themeBefore = before)
     }
 
+    override var dynamicShownBefore: Boolean? = null
+
     override fun setDynamicColors(on: Boolean) {
         Prefs.dynamicColors = on
-        repaint(themeBefore = null)
+        repaint(themeBefore = null, dynamicBefore = !on)
     }
 
     /**
@@ -598,7 +600,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
      * livro: uma "foto" da tela antiga cobre tudo, a tela nova é montada por baixo (tudo muda no
      * mesmo quadro) e a foto some num fade. Sem atraso: começa no mesmo toque.
      */
-    private fun repaint(themeBefore: Prefs.AppTheme?) {
+    private fun repaint(themeBefore: Prefs.AppTheme?, dynamicBefore: Boolean? = null) {
         val next = appColors
         if (next.sameAs(colors)) return // ex.: "Sistema" com o sistema já no mesmo tema
         val decor = window.decorView as FrameLayout
@@ -606,12 +608,20 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
         val scrolls = tabs.map { it.saveScroll() }
         // os botões de tema não entram no fade: a versão nova deles anima sozinha (o ✓ cresce e o
         // texto desliza para o lado), sem ficar misturada com a imagem dos botões antigos
-        val keep = (tabs.firstOrNull { it is SettingsTab } as SettingsTab?)?.themeButtons?.takeIf { themeBefore != null }
+        // o mesmo vale para o interruptor das cores dinâmicas (ele desliza até o novo estado)
+        val settings = tabs.firstOrNull { it is SettingsTab } as SettingsTab?
+        val keep = when {
+            themeBefore != null -> settings?.themeButtons
+            dynamicBefore != null -> settings?.dynamicSwitch
+            else -> null
+        }
         crossfade(decor, decor, keep = keep) {
             colors = next
             themeShownBefore = themeBefore
+            dynamicShownBefore = dynamicBefore
             setContent()
             themeShownBefore = null
+            dynamicShownBefore = null
             selectTab(current, animate = false)
             showStatus(LibraryManager.status, immediate = true)
             bindAll()

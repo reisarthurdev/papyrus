@@ -22,6 +22,7 @@ import dev.reisarthur.papyrus.data.Book
 import dev.reisarthur.papyrus.data.BookStatus
 import dev.reisarthur.papyrus.data.Prefs
 import dev.reisarthur.papyrus.data.Shelf
+import dev.reisarthur.papyrus.ui.squishCornersOnPress
 import dev.reisarthur.papyrus.ui.AppColors
 import dev.reisarthur.papyrus.ui.MenuEntry
 import dev.reisarthur.papyrus.ui.showM3Menu
@@ -66,6 +67,8 @@ interface HomeHost {
     fun setDynamicColors(on: Boolean)
     /** Durante a troca de tema: o tema que os botões mostravam antes (para animar até o novo). */
     val themeShownBefore: Prefs.AppTheme?
+    /** Durante a troca das cores dinâmicas: como o interruptor estava antes (para animar até o novo). */
+    val dynamicShownBefore: Boolean?
     fun exportData()
     fun importData()
 }
@@ -654,6 +657,10 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
     var themeButtons: View? = null
         private set
 
+    /** Interruptor das cores dinâmicas: também fica fora do fade e anima sozinho. */
+    var dynamicSwitch: View? = null
+        private set
+
     private val folderPath = activity.text("", 16f, colors.onSurface)
 
     private val content = activity.vertical().apply {
@@ -707,10 +714,14 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
     private fun dynamicColorsRow() = activity.horizontal().apply {
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = activity.dp(56)
+        // a tela é remontada ao trocar: o interruptor nasce como estava e desliza até o novo estado
+        val shown = host.dynamicShownBefore ?: Prefs.dynamicColors
         val toggle = M3Switch(activity, colors).apply {
-            setChecked(Prefs.dynamicColors)
+            setChecked(shown)
             onChange = { on -> host.setDynamicColors(on) }
         }
+        dynamicSwitch = toggle
+        if (shown != Prefs.dynamicColors) toggle.post { toggle.setChecked(Prefs.dynamicColors, animate = true) }
         addView(activity.text("Cores dinâmicas", 16f, colors.onSurface), weight())
         addView(toggle)
         setOnClickListener { toggle.performClick() }
@@ -756,7 +767,10 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
         // dois botões dividindo a largura: o texto diminui um pouco em vez de quebrar a linha
         maxLines = 1
         setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-        ripple(colors.stateLayer(colors.onSecondaryContainer), roundRect(colors.secondaryContainer, activity.dpf(28)))
+        val shape = roundRect(colors.secondaryContainer, activity.dpf(28))
+        ripple(colors.stateLayer(colors.onSecondaryContainer), shape)
+        // Material 3 Expressive: ao pressionar, os cantos ficam menos arredondados
+        squishCornersOnPress(shape, activity.dpf(12))
         setOnClickListener { onClick() }
     }
 }
