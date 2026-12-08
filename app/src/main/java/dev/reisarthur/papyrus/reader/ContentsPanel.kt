@@ -85,12 +85,13 @@ class ContentsPanel(
                 // com o X dividindo a linha sobra menos espaço: o texto diminui um pouco em vez de quebrar
                 maxLines = 1
                 setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                // a pílula é o fundo do próprio texto: anima sem mexer no tamanho de nada
-                background = PillDrawable(colors.secondaryContainer, activity.dpf(20))
+                // grupo de botões conectados (M3 Expressive): blocos colados com cantos internos
+                // pequenos; o escolhido vira uma pílula inteira
+                background = android.graphics.drawable.GradientDrawable().apply { cornerRadii = tabRadii(i, labels.size, 0f) }
                 setOnClickListener { pager.select(i, animate = true); highlight(i) }
             }.also {
                 // mesma altura do círculo do X: pílulas e botão alinhados, do mesmo tamanho
-                tabs.addView(it, LinearLayout.LayoutParams(0, activity.dp(TAB_HEIGHT_DP), 1f).apply { if (i < labels.lastIndex) marginEnd = activity.dp(4) })
+                tabs.addView(it, LinearLayout.LayoutParams(0, activity.dp(TAB_HEIGHT_DP), 1f).apply { if (i < labels.lastIndex) marginEnd = activity.dp(2) })
             }
         }
         root.addView(tabs, matchWrap())
@@ -117,56 +118,58 @@ class ContentsPanel(
     private var highlighted = -1
 
     /**
-     * Troca a aba marcada: a pílula da nova cresce a partir do centro e a da antiga encolhe e
-     * some, com as cores dos textos passando suavemente (como na barra de baixo da tela inicial).
+     * Cantos de uma aba do grupo conectado. Fora do grupo (esquerda da 1ª, direita da última) a
+     * ponta é toda redonda; entre as abas, cantos pequenos. [selected] (0 a 1) leva todos os
+     * cantos até a pílula inteira.
+     */
+    private fun tabRadii(index: Int, count: Int, selected: Float): FloatArray {
+        val full = activity.dpf(TAB_HEIGHT_DP) / 2
+        val inner = activity.dpf(8)
+        fun corner(outer: Boolean) = (if (outer) full else inner).let { it + (full - it) * selected }
+        val left = corner(index == 0)
+        val right = corner(index == count - 1)
+        // ordem: sup. esquerdo, sup. direito, inf. direito, inf. esquerdo (x e y de cada)
+        return floatArrayOf(left, left, right, right, right, right, left, left)
+    }
+
+    /** Cor de fundo e do texto de uma aba, de não escolhida (0) a escolhida (1). */
+    private fun tabColors(selected: Float): Pair<Int, Int> {
+        val argb = android.animation.ArgbEvaluator()
+        return (argb.evaluate(selected, colors.surfaceContainerHigh, colors.secondaryContainer) as Int) to
+            (argb.evaluate(selected, colors.onSurfaceVariant, colors.onSecondaryContainer) as Int)
+    }
+
+    /** Quanto cada aba está "escolhida" agora (0 a 1), para a animação partir de onde está. */
+    private val tabState = FloatArray(3)
+
+    /**
+     * Troca a aba marcada: a nova arredonda todos os cantos e ganha a cor de destaque, a antiga
+     * volta aos cantos do grupo, tudo animado junto.
      */
     private fun highlight(i: Int) {
         if (i == highlighted) return
-        val old = highlighted
+        val first = highlighted < 0
         highlighted = i
-        tabViews.forEachIndexed { k, v ->
-            val pill = v.background as PillDrawable
-            val on = k == i
-            val color = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant
-            if (old < 0 || (k != i && k != old)) {
-                pill.t = if (on) 1f else 0f
-                v.setTextColor(color)
-                return@forEachIndexed
-            }
-            val fromColor = v.currentTextColor
-            android.animation.ValueAnimator.ofFloat(pill.t, if (on) 1f else 0f).apply {
-                duration = if (on) 240L else 180L
-                interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
-                val argb = android.animation.ArgbEvaluator()
-                addUpdateListener {
-                    pill.t = it.animatedValue as Float
-                    v.setTextColor(argb.evaluate(it.animatedFraction, fromColor, color) as Int)
+        val from = tabState.copyOf()
+        fun apply(k: Int, v: TextView, t: Float) {
+            tabState[k] = t
+            val (bg, fg) = tabColors(t)
+            (v.background as android.graphics.drawable.GradientDrawable).apply { setColor(bg); cornerRadii = tabRadii(k, tabViews.size, t) }
+            v.setTextColor(fg)
+        }
+        if (first) { tabViews.forEachIndexed { k, v -> apply(k, v, if (k == i) 1f else 0f) }; return }
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 260
+            interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+            addUpdateListener { a ->
+                val f = a.animatedValue as Float
+                tabViews.forEachIndexed { k, v ->
+                    val target = if (k == i) 1f else 0f
+                    apply(k, v, from[k] + (target - from[k]) * f)
                 }
-                start()
             }
+            start()
         }
-    }
-
-    /** Pílula de fundo das abas: [t] = 0 escondida, 1 inteira; no meio, menor e transparente. */
-    private class PillDrawable(color: Int, private val radius: Float) : android.graphics.drawable.Drawable() {
-        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-        private val alpha0 = paint.alpha
-        private val rect = android.graphics.RectF()
-        var t = 0f
-            set(v) { field = v; invalidateSelf() }
-
-        override fun draw(canvas: android.graphics.Canvas) {
-            if (t <= 0f) return
-            val b = bounds
-            val half = b.width() * (0.6f + 0.4f * t) / 2f
-            rect.set(b.exactCenterX() - half, b.top.toFloat(), b.exactCenterX() + half, b.bottom.toFloat())
-            paint.alpha = (alpha0 * t.coerceAtMost(1f)).toInt()
-            canvas.drawRoundRect(rect, radius, radius, paint)
-        }
-        override fun setAlpha(alpha: Int) = Unit
-        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) = Unit
-        @Deprecated("Deprecated in Java")
-        override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
     }
 
     /** "Tópicos 1 - 301a400" vira "Tópicos 1 - 301 a 400" (faixas de páginas coladas no título). */
