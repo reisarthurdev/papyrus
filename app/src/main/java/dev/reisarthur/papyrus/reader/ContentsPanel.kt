@@ -246,6 +246,9 @@ class ContentsPanel(
         val root = activity.horizontal().apply {
             setPadding(activity.dp(20), activity.dp(14), activity.dp(20), activity.dp(14))
             gravity = Gravity.CENTER_VERTICAL
+            // sem isto o LinearLayout alinha o número da página pela linha de base da 1ª linha do
+            // texto (por isso ele ficava lá em cima); assim fica no meio da palavra + definição
+            isBaselineAligned = false
         }
         val stripe = View(activity)
         root.addView(stripe, LinearLayout.LayoutParams(activity.dp(4), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginEnd = activity.dp(12) })
