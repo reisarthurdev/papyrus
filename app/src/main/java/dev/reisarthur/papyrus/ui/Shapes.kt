@@ -86,15 +86,10 @@ fun stretchOnPress(group: List<android.view.View>, grow: Float = 1.1f) {
         }
     }
     group.forEachIndexed { index, view ->
-        view.setOnTouchListener { _, e ->
-            when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN ->
-                    animateTo(FloatArray(n) { if (it == index) grow else shrink }, SpringInterpolator(0.5f), 300)
-                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
-                    animateTo(FloatArray(n) { 1f }, SpringInterpolator(0.55f), 600)
-            }
-            false
-        }
+        view.setOnTouchListener(PressListener(
+            press = { animateTo(FloatArray(n) { if (it == index) grow else shrink }, PRESS_CURVE, PRESS_MS) },
+            release = { animateTo(FloatArray(n) { 1f }, SpringInterpolator(0.55f), RELEASE_MS) },
+        ))
     }
 }
 
@@ -102,13 +97,36 @@ fun stretchOnPress(group: List<android.view.View>, grow: Float = 1.1f) {
  * A mesma "esticadinha" para um botão sozinho (ex.: o "+" flutuante): cresce um pouco enquanto
  * pressionado e volta com mola. Não consome o toque.
  */
-@android.annotation.SuppressLint("ClickableViewAccessibility")
-fun android.view.View.stretchOnPress(scale: Float = 1.1f) = setOnTouchListener { v, e ->
-    when (e.actionMasked) {
-        android.view.MotionEvent.ACTION_DOWN ->
-            v.animate().scaleX(scale).scaleY(scale).setDuration(300).setInterpolator(SpringInterpolator(0.5f)).start()
-        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
-            v.animate().scaleX(1f).scaleY(1f).setDuration(600).setInterpolator(SpringInterpolator(0.55f)).start()
+fun android.view.View.stretchOnPress(scale: Float = 1.1f) = setOnTouchListener(PressListener(
+    press = { animate().scaleX(scale).scaleY(scale).setDuration(PRESS_MS).setInterpolator(PRESS_CURVE).start() },
+    release = { animate().scaleX(1f).scaleY(1f).setDuration(RELEASE_MS).setInterpolator(SpringInterpolator(0.55f)).start() },
+))
+
+private const val PRESS_MS = 140L
+private const val RELEASE_MS = 520L
+private val PRESS_CURVE = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+
+/**
+ * Toque que anima ao apertar e ao soltar sem consumir o evento. Num toque rápido o dedo sai antes
+ * da animação de apertar aparecer: aí a volta espera ela terminar, para o efeito ser visto sempre.
+ */
+private class PressListener(private val press: () -> Unit, private val release: () -> Unit) : android.view.View.OnTouchListener {
+    private var downAt = 0L
+    private val pendingRelease = Runnable { release() }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouch(v: android.view.View, e: android.view.MotionEvent): Boolean {
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                v.removeCallbacks(pendingRelease)
+                downAt = android.os.SystemClock.uptimeMillis()
+                press()
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                val held = android.os.SystemClock.uptimeMillis() - downAt
+                v.postDelayed(pendingRelease, (PRESS_MS - held).coerceAtLeast(0))
+            }
+        }
+        return false
     }
-    false
 }
