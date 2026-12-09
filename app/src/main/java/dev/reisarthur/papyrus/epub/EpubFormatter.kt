@@ -286,7 +286,7 @@ class EpubFormatter(
          * Marca gravada junto do livro formatado. Muda quando o formatador muda de um jeito que
          * pede refazer os livros já importados (v2: blocos "display: inline" do CSS; v3: cada linha de tabela é um parágrafo).
          */
-        const val FORMAT_MARKER = "epub.v4" // v4: prosa cortada sem ponto junta com o próximo parágrafo
+        const val FORMAT_MARKER = "epub.v5" // v5: junta depois de ":"/";" e hífen; capítulo abre página nova
 
         /** Parágrafos que são só um separador de ficha técnica. */
         private val DIVIDERS = setOf("|", "│", "¦")
@@ -316,6 +316,9 @@ internal object Cleanup {
     fun run(input: List<Block>): Pair<List<Block>, IntArray> {
         val out = ArrayList<Block>(input.size)
         val indexMap = IntArray(input.size)
+        val line = printedLineLength(input)
+        var lastPiece = 0 // tamanho do último pedaço juntado ao parágrafo anterior
+        var lastWasHeading = false
         for ((i, b) in input.withIndex()) {
             indexMap[i] = out.size
             if (b is Block.Para && b.kind != Block.Kind.PRE) {
@@ -328,12 +331,18 @@ internal object Cleanup {
                 }
                 val fixed = fixParagraph(b)
                 val prev = out.lastOrNull()
-                if (prev is Block.Para && shouldMerge(prev, fixed)) {
+                // título de capítulo nunca gruda no texto (nem antes nem depois dele)
+                val heading = isChapterHeading(fixed)
+                val canMerge = prev is Block.Para && !heading && !lastWasHeading
+                lastWasHeading = heading
+                if (canMerge && (shouldMerge(prev as Block.Para, fixed) || brokenLine(prev, fixed, lastPiece, line))) {
                     out[out.lastIndex] = merge(prev, fixed)
                     indexMap[i] = out.lastIndex
+                    lastPiece = fixed.text.trim().length
                     continue
                 }
                 out.add(fixed)
+                lastPiece = fixed.text.trim().length
             } else {
                 out.add(b)
             }
@@ -342,8 +351,32 @@ internal object Cleanup {
             val b = out[i]
             if (b is Block.Para) out[i] = fixTinyRuns(glueStrayLetters(normalizeAlignment(b)))
         }
-        return removeIndentAfterBreaks(out) to indexMap
+        return markChapterStarts(removeIndentAfterBreaks(out)) to indexMap
     }
+
+    /**
+     * Começo de capítulo no meio do arquivo (EPUBs convertidos de PDF põem o livro todo em
+     * poucos arquivos): marca o título com [Block.PAGE_BREAK] para o leitor abrir página nova ali.
+     * Vale para "CAPÍTULO 8", "Parte II", "Chapter 3"... e para títulos H1.
+     */
+    private fun markChapterStarts(blocks: List<Block>): List<Block> {
+        fun looksLikeHeading(b: Block?) = (b as? Block.Para)?.let { CHAPTER_HEADING.matches(it.text.trim()) } == true
+        fun isHeading(b: Block.Para) = b.kind != Block.Kind.LIST && isChapterHeading(b)
+        return blocks.mapIndexed { i, b ->
+            if (i == 0 || b !is Block.Para) return@mapIndexed b
+            // vários "Capítulo N - ..." seguidos é um sumário escrito no texto, não começo de capítulo
+            val inList = looksLikeHeading(blocks.getOrNull(i - 1)) || looksLikeHeading(blocks.getOrNull(i + 1))
+            val start = b.kind == Block.Kind.H1 || (isHeading(b) && !inList)
+            if (start) b.copy(flags = b.flags or Block.PAGE_BREAK) else b
+        }
+    }
+
+    /** "CAPÍTULO 8", "Parte II"... curto, sozinho no parágrafo. */
+    private fun isChapterHeading(b: Block.Para) = b.text.trim().let { it.length <= 60 && CHAPTER_HEADING.matches(it) }
+
+    private val CHAPTER_HEADING = Regex(
+        "(?iu)(cap[íi]tulo|chapter|parte|part|livro)\\s+([0-9]+|[ivxlcdm]+|um|dois|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|primeiro|segundo|terceiro)\\b.*",
+    )
 
     /** Tipos de parágrafo que podem ser pedaços do mesmo parágrafo (alinhamento costuma vir errado em EPUB convertido). */
     private val MERGEABLE = setOf(Block.Kind.BODY, Block.Kind.CENTER, Block.Kind.RIGHT, Block.Kind.QUOTE)
@@ -367,11 +400,18 @@ internal object Cleanup {
         val bt = b.text.trimStart()
         if (at.isEmpty() || bt.isEmpty()) return false
         val last = at.last()
-        if (last in TERMINAL || !(last.isLetterOrDigit() || last == ',' || last == '-')) return false
+        // dois-pontos e ponto e vírgula às vezes só introduzem o resto da frase ("tinha uma visão
+        // bastante diferente:" + "com seu argumento...")
+        val softEnd = last == ':' || last == ';'
+        if (!softEnd && (last in TERMINAL || !(last.isLetterOrDigit() || last == ',' || last == '-'))) return false
         // quebras com <br> (TIGHT) costumam ser versos: só junta se as linhas forem longas como prosa,
         // ou se os pedaços têm alinhamentos diferentes (sinal claro de texto picado por conversor)
         val misaligned = a.kind != b.kind || a.kind == Block.Kind.CENTER || a.kind == Block.Kind.RIGHT
         if (a.flags and Block.TIGHT != 0 && at.length < 45 && !misaligned) return false
+        // depois de ":" ou ";" só continua se o próximo pedaço começa minúsculo (senão é lista/citação)
+        if (softEnd) return bt.first().isLowerCase()
+        // hífen no fim: palavra ou intervalo cortado ("Anselmo (c. 1033-" + "1109), padre...")
+        if (last == '-') return true
         val lastWord = at.substringAfterLast(' ')
         // texto corrido que termina numa palavra minúscula, sem pontuação, foi cortado no meio da
         // frase, mesmo que o próximo pedaço comece com maiúscula ("Um dos primeiros deles foi" +
@@ -382,6 +422,38 @@ internal object Cleanup {
         return bt.first().isLowerCase() || lastWord.lowercase() in FUNCTION_WORDS || last == ',' || cutProse
     }
 
+    /**
+     * EPUB convertido de PDF em que cada linha impressa virou um parágrafo: a maioria dos
+     * parágrafos tem quase o mesmo tamanho (a largura da linha). Devolve esse tamanho típico, ou 0
+     * se o capítulo é prosa normal (parágrafos de tamanhos variados, muitos bem longos).
+     */
+    private fun printedLineLength(blocks: List<Block>): Int {
+        val lengths = blocks.mapNotNull { (it as? Block.Para)?.takeIf { p -> p.kind in MERGEABLE }?.text?.trim()?.length }
+            .filter { it >= 30 }.sorted()
+        if (lengths.size < 30) return 0
+        val typical = lengths[lengths.size * 8 / 10] // 80% das linhas cabem nisso
+        val nearLine = lengths.count { it in (typical * 0.75).toInt()..(typical * 1.1).toInt() }
+        return if (typical <= 140 && nearLine >= lengths.size * 0.6) typical else 0
+    }
+
+    /**
+     * No livro de linhas picadas: uma linha cheia (do tamanho típico) que não termina em fim de
+     * frase continua no próximo parágrafo, seja qual for a letra seguinte ("...é de William" +
+     * "Shakespeare ou...", "...existência do cosmos –" + "tudo o que há").
+     */
+    private fun brokenLine(a: Block.Para, b: Block.Para, lastPiece: Int, line: Int): Boolean {
+        if (line == 0 || a.kind !in MERGEABLE || b.kind !in MERGEABLE) return false
+        val at = a.text.trimEnd()
+        val bt = b.text.trimStart()
+        if (at.isEmpty() || bt.isEmpty() || lastPiece < line * 0.7) return false
+        val last = at.last()
+        if (last == ':' || last == ';') return bt.first().isLowerCase() // antes de lista ou citação: separa
+        return last !in SENTENCE_END_CHARS
+    }
+
+    /** Fim de frase de verdade (o resto, como "–", "=", "," e letras, continua na linha seguinte). */
+    private const val SENTENCE_END_CHARS = ".!?…\"”»)’]"
+
     /** Tamanho a partir do qual um parágrafo sem ponto final é tratado como prosa cortada. */
     private const val MIN_PROSE = 60
 
@@ -391,9 +463,15 @@ internal object Cleanup {
     private fun merge(a: Block.Para, b: Block.Para): Block.Para {
         val runs = a.runs.toMutableList()
         val lastRun = runs.last()
-        val endsWithHyphen = lastRun.text.endsWith("-") && lastRun.text.length > 1 && lastRun.text[lastRun.text.length - 2].isLetter()
-        runs[runs.lastIndex] = if (endsWithHyphen) lastRun.copy(text = lastRun.text.dropLast(1))
-        else lastRun.copy(text = lastRun.text + " ")
+        val t = lastRun.text
+        val beforeHyphen = if (t.endsWith("-") && t.length > 1) t[t.length - 2] else ' '
+        runs[runs.lastIndex] = when {
+            // sílaba quebrada pela hifenização da página impressa: "pala-" + "vra" = "palavra"
+            beforeHyphen.isLetter() -> lastRun.copy(text = t.dropLast(1))
+            // intervalo de números: "1033-" + "1109" = "1033-1109" (o hífen fica, sem espaço)
+            beforeHyphen.isDigit() -> lastRun
+            else -> lastRun.copy(text = t + " ")
+        }
         runs.addAll(b.runs)
         // o pedaço "picado" herda o tipo do texto corrido; alinhamento especial só sobrevive se ambos o tinham
         val kind = if (a.kind == b.kind) a.kind else Block.Kind.BODY

@@ -21,6 +21,8 @@ sealed class Block {
         const val NO_INDENT = 1
         /** Sem espaço extra depois (linhas de poema, quebras com <br>). */
         const val TIGHT = 2
+        /** Abre página nova antes deste bloco (começo de capítulo; uma imagem logo antes vai junto). */
+        const val PAGE_BREAK = 4
     }
 }
 

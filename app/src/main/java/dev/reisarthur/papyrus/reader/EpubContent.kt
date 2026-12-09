@@ -141,7 +141,7 @@ class EpubContent(private val dir: File) : BookContent {
         val task = { c: Int ->
             val p = TextPaint(paint).apply { textSize = s.fontPx; color = s.theme.text }
             val text = buildSpanned(chapters[c], s)
-            paginate(c, buildLayout(text, p, s), s).also { onProgress(done.incrementAndGet(), chapters.size) }
+            paginate(c, buildLayout(text, p, s), s, pageBreaks(chapters[c])).also { onProgress(done.incrementAndGet(), chapters.size) }
         }
         val perChapter: List<List<Page>> = if (parallel && chapters.size > 1) {
             // capítulos maiores primeiro: divide melhor o trabalho entre os núcleos
@@ -154,7 +154,23 @@ class EpubContent(private val dir: File) : BookContent {
         return perChapter.flatten()
     }
 
-    private fun paginate(chapter: Int, layout: StaticLayout, s: LayoutSettings): List<Page> {
+    /**
+     * Onde o capítulo precisa começar página nova (offsets no texto): antes de cada título de
+     * capítulo marcado, ou antes da imagem que abre o capítulo, se houver uma logo antes dele.
+     */
+    private fun pageBreaks(chapter: Chapter): Set<Int> {
+        val starts = chapter.assemble().second
+        val out = HashSet<Int>()
+        chapter.blocks.forEachIndexed { i, b ->
+            if (b !is Block.Para || b.flags and Block.PAGE_BREAK == 0) return@forEachIndexed
+            var j = i
+            while (j > 0 && chapter.blocks[j - 1] is Block.Image) j--
+            if (j > 0) out += starts[j]
+        }
+        return out
+    }
+
+    private fun paginate(chapter: Int, layout: StaticLayout, s: LayoutSettings, breaks: Set<Int>): List<Page> {
         val out = ArrayList<Page>()
         val maxH = s.contentHeight
         // o texto termina com \n, o que gera uma última linha vazia: ignorá-la evita página em branco
@@ -164,7 +180,11 @@ class EpubContent(private val dir: File) : BookContent {
         while (line < lineCount) {
             val top = layout.getLineTop(line)
             var end = line
-            while (end < lineCount && layout.getLineBottom(end) - top <= maxH) end++
+            while (end < lineCount && layout.getLineBottom(end) - top <= maxH) {
+                // começo de capítulo: fecha a página aqui, ele abre a próxima
+                if (end > line && layout.getLineStart(end) in breaks) break
+                end++
+            }
             if (end == line) end = line + 1 // linha mais alta que a página (imagem enorme)
             out += Page(chapter, layout.getLineStart(line), layout.getLineEnd(end - 1))
             line = end
@@ -175,7 +195,7 @@ class EpubContent(private val dir: File) : BookContent {
 
     /** Só o que muda a quebra de páginas do EPUB (tema e zoom do PDF não entram). */
     private fun epubKey(s: LayoutSettings) =
-        s.copy(theme = ReaderTheme.LIGHT, pdfInvert = false).paginationKey() + "|f4"
+        s.copy(theme = ReaderTheme.LIGHT, pdfInvert = false).paginationKey() + "|f5"
 
     private fun cacheFile(key: String) = File(dir, "pages_${Integer.toHexString(key.hashCode())}.cache")
 

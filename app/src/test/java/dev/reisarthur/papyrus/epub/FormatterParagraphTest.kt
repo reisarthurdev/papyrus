@@ -46,6 +46,32 @@ class FormatterParagraphTest {
     }
 
     @Test
+    fun dataCortadaEDoisPontosJuntam() {
+        val p = paragraphs(
+            "<p>Antes. E isso parece bem diferente de dizer que Deus existe. Anselmo (c. 1033-</p>" +
+                "<p>1109), padre italiano, tinha uma visão bastante diferente:</p>" +
+                "<p>com seu argumento ontológico, ele afirma ter mostrado algo.</p>" +
+                "<p>Resumiu tudo no seguinte epitáfio:</p><p>“Eu não era; fui.”</p>",
+        )
+        assertEquals(listOf(
+            "Antes. E isso parece bem diferente de dizer que Deus existe. Anselmo (c. 1033-1109), padre italiano, " +
+                "tinha uma visão bastante diferente: com seu argumento ontológico, ele afirma ter mostrado algo.",
+            "Resumiu tudo no seguinte epitáfio:", "“Eu não era; fui.”",
+        ), p)
+    }
+
+    @Test
+    fun capituloNoMeioDoArquivoAbrePaginaNova() {
+        val blocks = EpubFormatter(CssHints()) { null }.format(
+            "<html><body><p>Fim do capítulo anterior, que termina sem ponto</p><p>CAPÍTULO 8</p>" +
+                "<p>A ilha perfeita</p><p>Capítulo 1 - Sumário</p><p>Capítulo 2 - Sumário</p></body></html>", "t",
+        ).blocks.filterIsInstance<Block.Para>()
+        val breaks = blocks.filter { it.flags and Block.PAGE_BREAK != 0 }.map { it.text }
+        // o título não gruda no texto anterior, e um sumário escrito no texto não quebra página
+        assertEquals(listOf("CAPÍTULO 8"), breaks)
+    }
+
+    @Test
     fun paragrafosNormaisContinuamSeparados() {
         assertEquals(listOf("Um.", "Dois."), paragraphs("<p>Um.</p><p>Dois.</p>"))
     }
