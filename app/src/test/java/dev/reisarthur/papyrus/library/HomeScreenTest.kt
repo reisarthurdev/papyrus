@@ -198,7 +198,7 @@ class HomeScreenTest {
         pager.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP, 300f, 200))
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertTrue("deslizar não trocou de aba", pager.current == 1)
-        assertTrue(texts[0].contains("Continuar lendo") && texts[0].contains("Dom Casmurro") && texts[0].contains("Todos os livros") && texts[0].contains("7.0%"))
+        assertTrue(texts[0].contains("Continuar lendo") && texts[0].contains("Dom Casmurro") && texts[0].contains("Todos os livros") && texts[0].contains("7%"))
         assertTrue(texts[1].contains("Filosofia") && !texts[1].contains("Sem estante"))
         assertTrue(!texts.any { it.contains("Notas") }) // a aba Notas não existe mais
         assertTrue(texts[2].contains("Aparência") && texts[2].contains("Reescanear") && texts[2].contains("Exportar dados") && texts[2].contains("Pasta de livros"))

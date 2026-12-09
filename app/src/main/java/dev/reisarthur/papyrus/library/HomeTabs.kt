@@ -142,7 +142,8 @@ class ProgressTrack(context: Context, private val track: Int, private val fill: 
     }
 }
 
-private fun Book.percent() = "${(progress * 100).toInt()}%"
+/** Porcentagem lida, sem casas decimais; arredonda para baixo (99,6% lido ainda é 99%). */
+private fun Book.percent() = "${(progress * 100).toInt().coerceIn(0, 100)}%"
 
 // =====================================================================================
 // Biblioteca: livros recentes grandes no topo + lista de todos os livros
@@ -427,17 +428,13 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
             val h = card.tag as RecentHolder
             host.covers.bind(h.cover, book)
             h.title.text = book.title
-            h.percent.text = percentLabel(book.progress)
+            h.percent.text = book.percent()
             card.setOnClickListener { host.openBook(book) }
             card.setOnLongClickListener { host.bookOptions(book); true }
         }
     }
 
     private class RecentHolder(val cover: ImageView, val title: TextView, val percent: TextView)
-
-    /** "11.1%": uma casa decimal, para o progresso andar visivelmente mesmo em livros longos. */
-    private fun percentLabel(progress: Float) =
-        String.format(java.util.Locale.US, "%.1f%%", (progress * 100).coerceIn(0f, 100f))
 
     /**
      * Cartão de "Continuar lendo": capa grande com o progresso numa pílula no canto de cima, na
