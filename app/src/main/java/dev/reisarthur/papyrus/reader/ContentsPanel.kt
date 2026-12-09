@@ -69,12 +69,12 @@ class ContentsPanel(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(activity.dp(12), activity.dp(8), activity.dp(12), activity.dp(8))
         }
-        // X destacado: "biscoito" na cor de destaque (mais saturada) por trás, X branco
+        // X destacado: "biscoito" na cor de destaque (mais saturada) por trás
         tabs.addView(ImageView(activity).apply {
             setImageResource(R.drawable.ic_close)
-            setColorFilter(android.graphics.Color.WHITE)
+            setColorFilter(colors.onPrimaryContainer)
             setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
-            ripple(colors.stateLayer(android.graphics.Color.WHITE), CookieDrawable(colors.primaryContainer))
+            ripple(colors.stateLayer(colors.onPrimaryContainer), CookieDrawable(colors.primaryContainer))
             setOnClickListener { dialog.dismiss() }
         }, LinearLayout.LayoutParams(activity.dp(TAB_HEIGHT_DP), activity.dp(TAB_HEIGHT_DP)).apply { marginEnd = activity.dp(8) })
 
