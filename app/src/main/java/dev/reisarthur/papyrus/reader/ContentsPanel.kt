@@ -19,6 +19,7 @@ import dev.reisarthur.papyrus.data.Locator
 import dev.reisarthur.papyrus.data.TocEntry
 import dev.reisarthur.papyrus.dict.Definitions
 import dev.reisarthur.papyrus.library.SwipePager
+import dev.reisarthur.papyrus.ui.stretchOnPress
 import dev.reisarthur.papyrus.ui.SpringInterpolator
 import dev.reisarthur.papyrus.ui.CookieDrawable
 import dev.reisarthur.papyrus.ui.ripple
@@ -75,7 +76,15 @@ class ContentsPanel(
             setColorFilter(colors.onPrimaryContainer)
             setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
             ripple(colors.stateLayer(colors.onPrimaryContainer), CookieDrawable(colors.primaryContainer))
-            setOnClickListener { dialog.dismiss() }
+            // giradinha: entra girando e, ao tocar, gira um quarto de volta antes de fechar
+            rotation = -90f
+            animate().rotation(0f).setStartDelay(80).setDuration(500).setInterpolator(SpringInterpolator(0.55f)).start()
+            setOnClickListener {
+                isEnabled = false
+                animate().rotation(90f).setStartDelay(0).setDuration(180)
+                    .setInterpolator(android.view.animation.PathInterpolator(0.3f, 0f, 0.8f, 0.15f))
+                    .withEndAction { dialog.dismiss() }.start()
+            }
         }, LinearLayout.LayoutParams(activity.dp(TAB_HEIGHT_DP), activity.dp(TAB_HEIGHT_DP)).apply { marginEnd = activity.dp(8) })
 
         val labels = listOf("Sumário", "Marcadores", "Notas")
@@ -90,12 +99,12 @@ class ContentsPanel(
                 // pequenos; o escolhido vira uma pílula inteira
                 background = android.graphics.drawable.GradientDrawable().apply { cornerRadii = tabRadii(i, labels.size, 0f) }
                 setOnClickListener { pager.select(i, animate = true); highlight(i) }
-                pressSquish(i)
             }.also {
                 // mesma altura do círculo do X: pílulas e botão alinhados, do mesmo tamanho
                 tabs.addView(it, LinearLayout.LayoutParams(0, activity.dp(TAB_HEIGHT_DP), 1f).apply { if (i < labels.lastIndex) marginEnd = activity.dp(2) })
             }
         }
+        stretchOnPress(tabViews) // a aba tocada alarga e as vizinhas cedem espaço
         root.addView(tabs, matchWrap())
 
         // as três listas lado a lado: dá para trocar deslizando o dedo, como na tela inicial
@@ -139,43 +148,6 @@ class ContentsPanel(
         val argb = android.animation.ArgbEvaluator()
         return (argb.evaluate(selected, colors.surfaceContainerHigh, colors.secondaryContainer) as Int) to
             (argb.evaluate(selected, colors.onSurfaceVariant, colors.onSecondaryContainer) as Int)
-    }
-
-    /** Peso (largura relativa) de cada aba agora; o dedo em cima de uma a alarga e aperta as vizinhas. */
-    private val tabWeights = FloatArray(3) { 1f }
-    private var squish: android.animation.ValueAnimator? = null
-
-    /**
-     * Grupo conectado do M3 Expressive: enquanto o dedo está em cima, a aba alarga e as vizinhas
-     * cedem espaço; ao soltar, todas voltam com uma mola. Não consome o toque (o clique segue).
-     */
-    @android.annotation.SuppressLint("ClickableViewAccessibility")
-    private fun TextView.pressSquish(index: Int) = setOnTouchListener { _, e ->
-        when (e.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN ->
-                animateWeights(FloatArray(tabWeights.size) { if (it == index) 1.1f else 0.95f }, SpringInterpolator(0.5f), 300)
-            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
-                animateWeights(FloatArray(tabWeights.size) { 1f }, SpringInterpolator(0.55f), 600)
-        }
-        false
-    }
-
-    private fun animateWeights(target: FloatArray, curve: android.view.animation.Interpolator, ms: Long) {
-        squish?.cancel()
-        val from = tabWeights.copyOf()
-        squish = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = ms
-            interpolator = curve
-            addUpdateListener { a ->
-                val f = a.animatedValue as Float
-                tabViews.forEachIndexed { k, v ->
-                    tabWeights[k] = (from[k] + (target[k] - from[k]) * f).coerceAtLeast(0.5f)
-                    (v.layoutParams as LinearLayout.LayoutParams).weight = tabWeights[k]
-                }
-                (tabViews.first().parent as View).requestLayout()
-            }
-            start()
-        }
     }
 
     /** Quanto cada aba está "escolhida" agora (0 a 1), para a animação partir de onde está. */

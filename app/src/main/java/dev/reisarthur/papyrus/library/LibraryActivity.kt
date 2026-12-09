@@ -25,6 +25,7 @@ import dev.reisarthur.papyrus.data.Database
 import dev.reisarthur.papyrus.data.Prefs
 import dev.reisarthur.papyrus.data.Shelf
 import dev.reisarthur.papyrus.reader.ReaderActivity
+import dev.reisarthur.papyrus.ui.stretchOnPress
 import dev.reisarthur.papyrus.ui.showOptionsSheet
 import dev.reisarthur.papyrus.ui.SheetOption
 import dev.reisarthur.papyrus.ui.LoadingIndicator
@@ -222,6 +223,7 @@ class LibraryActivity : Activity(), LibraryManager.Listener, HomeHost {
             ripple(colors.stateLayer(colors.onPrimaryContainer), roundRect(colors.primaryContainer, dpf(16)))
             elevation = dpf(3)
             contentDescription = "Nova estante"
+            stretchOnPress()
             visibility = if (current == SHELVES) View.VISIBLE else View.INVISIBLE
             setOnClickListener { newShelf() }
         }

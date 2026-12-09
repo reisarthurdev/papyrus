@@ -22,6 +22,7 @@ import dev.reisarthur.papyrus.data.Book
 import dev.reisarthur.papyrus.data.BookStatus
 import dev.reisarthur.papyrus.data.Prefs
 import dev.reisarthur.papyrus.data.Shelf
+import dev.reisarthur.papyrus.ui.stretchOnPress
 import dev.reisarthur.papyrus.ui.AppColors
 import dev.reisarthur.papyrus.ui.MenuEntry
 import dev.reisarthur.papyrus.ui.showM3Menu
@@ -688,6 +689,7 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
                 addView(tonalButton("Selecionar pasta", left = true) { host.pickFolder() },
                     LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = pairGap })
                 addView(tonalButton("Reescanear", left = false) { host.rescan() }, LinearLayout.LayoutParams(0, -2, 1f))
+                stretchOnPress(children()) // o tocado alarga e o vizinho cede
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(16) })
         })
 
@@ -697,6 +699,7 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
                 addView(tonalButton("Importar dados", left = true) { host.importData() },
                     LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = pairGap })
                 addView(tonalButton("Exportar dados", left = false) { host.exportData() }, LinearLayout.LayoutParams(0, -2, 1f))
+                stretchOnPress(children())
             }, LinearLayout.LayoutParams(-1, -2))
         })
     }
@@ -783,3 +786,6 @@ class SettingsTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) 
         setOnClickListener { onClick() }
     }
 }
+
+/** Filhos diretos de um ViewGroup, em ordem. */
+private fun android.view.ViewGroup.children(): List<View> = List(childCount) { getChildAt(it) }
