@@ -828,7 +828,7 @@ class ReaderActivity : Activity(),
         root.addView(ribbon, FrameLayout.LayoutParams(-1, -1))
 
         // ---- barra inferior única: linha do tempo + [voltar | Página X de N | ⋮] ----
-        bottomBar = vertical().apply { setPadding(dp(12), dp(10), dp(12), dp(6)) }
+        bottomBar = vertical().apply { setPadding(dp(12), dp(15), dp(12), dp(6)) }
         // linha do tempo: arrastando, só o número da página muda; ao soltar, vai para a página
         seek = M3Slider(this).apply {
             onChange = { p, fromUser -> if (fromUser) updatePageLabels(p) }
@@ -837,7 +837,9 @@ class ReaderActivity : Activity(),
                 onPageShown()
             }
         }
-        bottomBar.addView(seek, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(8), 0, dp(8), dp(2)) })
+        // 5 dp mais para baixo (em cima +5, embaixo -5): a barra fica no meio entre o topo do painel e
+        // a linha de baixo, e o painel continua do mesmo tamanho
+        bottomBar.addView(seek, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(8), 0, dp(8), -dp(3)) })
         val actions = horizontal()
         actions.addView(iconButton(R.drawable.ic_back) { finish() })
         pageLabel = text("", 13f).apply { gravity = Gravity.CENTER }
