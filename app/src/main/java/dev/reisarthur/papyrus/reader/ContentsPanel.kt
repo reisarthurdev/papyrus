@@ -78,7 +78,7 @@ class ContentsPanel(
             setOnClickListener { dialog.dismiss() }
         }, LinearLayout.LayoutParams(activity.dp(TAB_HEIGHT_DP), activity.dp(TAB_HEIGHT_DP)).apply { marginEnd = activity.dp(8) })
 
-        val labels = listOf("Sumário", "Marcadores (${bookmarks.size})", "Notas (${annotations.size})")
+        val labels = listOf("Sumário", "Marcadores", "Notas")
         tabViews = labels.mapIndexed { i, label ->
             activity.text(label, 14f, colors.onSurfaceVariant, bold = true).apply {
                 gravity = Gravity.CENTER
@@ -153,9 +153,9 @@ class ContentsPanel(
     private fun TextView.pressSquish(index: Int) = setOnTouchListener { _, e ->
         when (e.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN ->
-                animateWeights(FloatArray(tabWeights.size) { if (it == index) 1.2f else 0.9f }, SpringInterpolator(0.6f), 260)
+                animateWeights(FloatArray(tabWeights.size) { if (it == index) 1.1f else 0.95f }, SpringInterpolator(0.5f), 300)
             android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
-                animateWeights(FloatArray(tabWeights.size) { 1f }, SpringInterpolator(), 560)
+                animateWeights(FloatArray(tabWeights.size) { 1f }, SpringInterpolator(0.55f), 600)
         }
         false
     }
@@ -199,8 +199,9 @@ class ContentsPanel(
         if (first) { tabViews.forEachIndexed { k, v -> apply(k, v, if (k == i) 1f else 0f) }; return }
         val chosen = tabViews[i]
         android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 520
-            interpolator = SpringInterpolator()
+            // mais lenta e com a mola suave: é o que aparece ao trocar de aba arrastando a lista
+            duration = 650
+            interpolator = SpringInterpolator(0.55f)
             addUpdateListener { a ->
                 // a mola passa de 1 e volta: cantos e cores ficam no limite, o "pulo" fica no tamanho
                 val f = (a.animatedValue as Float).coerceIn(0f, 1f)
@@ -208,8 +209,8 @@ class ContentsPanel(
                     val target = if (k == i) 1f else 0f
                     apply(k, v, from[k] + (target - from[k]) * f)
                 }
-                // a aba escolhida "pula": cresce um pouco e assenta junto com a mola
-                val pop = 1f + 0.07f * kotlin.math.sin(Math.PI * a.animatedFraction).toFloat() * (1 - a.animatedFraction)
+                // a aba escolhida "pula": cresce bem pouco e assenta junto com a mola
+                val pop = 1f + 0.03f * kotlin.math.sin(Math.PI * a.animatedFraction).toFloat() * (1 - a.animatedFraction)
                 chosen.scaleX = pop; chosen.scaleY = pop
             }
             start()
