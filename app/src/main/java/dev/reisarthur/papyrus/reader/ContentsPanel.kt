@@ -76,13 +76,16 @@ class ContentsPanel(
             setColorFilter(colors.onPrimaryContainer)
             setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
             ripple(colors.stateLayer(colors.onPrimaryContainer), CookieDrawable(colors.primaryContainer))
-            // giradinha: entra girando curto e, ao tocar, gira enquanto o painel já fecha (sem
-            // esperar o giro: esperar parecia uma travada)
-            rotation = -45f
-            animate().rotation(0f).setDuration(280).setInterpolator(SpringInterpolator(0.55f)).start()
+            // giradinha: o painel entra deslizando em 280 ms, então o X só gira depois disso (girando
+            // junto com o deslize ninguém via). Ao tocar, gira rápido (160 ms, já saindo em
+            // velocidade, sem arrancada lenta) e o painel fecha em seguida.
+            rotation = -90f
+            animate().rotation(0f).setStartDelay(260).setDuration(450).setInterpolator(SpringInterpolator(0.55f)).start()
             setOnClickListener {
-                animate().rotation(90f).setDuration(200).setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
-                dialog.dismiss()
+                isEnabled = false
+                animate().rotation(rotation + 90f).setStartDelay(0).setDuration(160)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .withEndAction { dialog.dismiss() }.start()
             }
         }, LinearLayout.LayoutParams(activity.dp(TAB_HEIGHT_DP), activity.dp(TAB_HEIGHT_DP)).apply { marginEnd = activity.dp(8) })
 
