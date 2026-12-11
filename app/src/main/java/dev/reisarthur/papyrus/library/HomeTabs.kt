@@ -162,9 +162,7 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
     }
     /** "Continuar lendo": só aparece com algum livro já começado. */
     private val recentBlock = activity.vertical().apply {
-        // título enfático do M3 Expressive (Google Sans Flex, mais pesado e arredondado)
         addView(activity.text("Continuar lendo", 22f, colors.onSurface).apply {
-            typeface = dev.reisarthur.papyrus.ui.Fonts.display
             setPadding(activity.dp(20), activity.dp(4), activity.dp(20), activity.dp(12))
         })
         addView(HorizontalScrollView(activity).noScrollbars().apply {
