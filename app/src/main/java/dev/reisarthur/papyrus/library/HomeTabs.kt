@@ -162,10 +162,10 @@ class LibraryTab(activity: Activity, host: HomeHost) : HomeTab(activity, host) {
     }
     /** "Continuar lendo": só aparece com algum livro já começado. */
     private val recentBlock = activity.vertical().apply {
-        // serifada itálica de vitrine; é estreita, por isso um pouco maior que os outros títulos
-        addView(activity.text("Continuar lendo", 30f, colors.onSurface).apply {
+        // mesmo tamanho dos outros títulos, só com uma fonte um pouco diferente (Outfit)
+        addView(activity.text("Continuar lendo", 22f, colors.onSurface).apply {
             typeface = dev.reisarthur.papyrus.ui.Fonts.display
-            setPadding(activity.dp(20), activity.dp(4), activity.dp(20), activity.dp(10))
+            setPadding(activity.dp(20), activity.dp(4), activity.dp(20), activity.dp(12))
         })
         addView(HorizontalScrollView(activity).noScrollbars().apply {
             overScrollMode = View.OVER_SCROLL_ALWAYS

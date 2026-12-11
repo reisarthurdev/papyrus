@@ -4,15 +4,15 @@ import android.content.res.AssetManager
 import android.graphics.Typeface
 
 /**
- * Família Literata (licença OFL, em assets/fonts) usada em todos os EPUBs, e a Instrument Serif
- * Itálica (também OFL) para títulos de destaque da interface.
+ * Família Literata (licença OFL, em assets/fonts) usada em todos os EPUBs, e a Outfit (também
+ * OFL, geométrica e arredondada) para títulos de destaque da interface.
  */
 object Fonts {
     lateinit var regular: Typeface; private set
     lateinit var bold: Typeface; private set
     lateinit var italic: Typeface; private set
     lateinit var boldItalic: Typeface; private set
-    /** Serifada itálica de vitrine ("Continuar lendo"). */
+    /** Sem serifa geométrica, peso médio ("Continuar lendo"). */
     lateinit var display: Typeface; private set
 
     fun init(assets: AssetManager) {
@@ -20,7 +20,8 @@ object Fonts {
         bold = Typeface.createFromAsset(assets, "fonts/Literata-Bold.ttf")
         italic = Typeface.createFromAsset(assets, "fonts/Literata-Italic.ttf")
         boldItalic = Typeface.createFromAsset(assets, "fonts/Literata-BoldItalic.ttf")
-        display = Typeface.createFromAsset(assets, "fonts/InstrumentSerif-Italic.ttf")
+        // fonte variável: o peso é escolhido aqui (500 = médio; o padrão do arquivo é o mais fino)
+        display = Typeface.Builder(assets, "fonts/Outfit.ttf").setFontVariationSettings("'wght' 500").build()
     }
 
     fun of(bold: Boolean, italic: Boolean): Typeface = when {
