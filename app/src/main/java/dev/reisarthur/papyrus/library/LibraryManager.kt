@@ -68,7 +68,7 @@ object LibraryManager {
     }
 
     /** Formato pelo nome do arquivo; null = não é livro. */
-    private fun formatOf(name: String): BookFormat? = when (name.substringAfterLast('.', "").lowercase()) {
+    fun formatOf(name: String): BookFormat? = when (name.substringAfterLast('.', "").lowercase()) {
         "pdf" -> BookFormat.PDF
         "epub" -> BookFormat.EPUB
         "txt" -> BookFormat.TXT

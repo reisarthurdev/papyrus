@@ -23,6 +23,31 @@
             </intent-filter>
         </activity>
 
+        <!-- "Abrir com" em gerenciadores de arquivos e downloads: EPUB, PDF e TXT -->
+        <activity
+            android:name=".library.OpenFileActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/epub+zip" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- alguns gerenciadores não conhecem o tipo do EPUB e mandam "arquivo genérico":
+                 aí só aparece para arquivos terminados em .epub -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\.epub" />
+                <data android:scheme="file" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\.epub" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".reader.ReaderActivity"
             android:exported="false"
