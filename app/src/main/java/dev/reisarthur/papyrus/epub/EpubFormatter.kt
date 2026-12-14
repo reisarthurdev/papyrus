@@ -286,7 +286,7 @@ class EpubFormatter(
          * Marca gravada junto do livro formatado. Muda quando o formatador muda de um jeito que
          * pede refazer os livros já importados (v2: blocos "display: inline" do CSS; v3: cada linha de tabela é um parágrafo).
          */
-        const val FORMAT_MARKER = "epub.v5" // v5: junta depois de ":"/";" e hífen; capítulo abre página nova
+        const val FORMAT_MARKER = "epub.v6" // v6: arquivo que continua a frase do anterior vira parte dele
 
         /** Parágrafos que são só um separador de ficha técnica. */
         private val DIVIDERS = setOf("|", "│", "¦")
@@ -394,6 +394,17 @@ internal object Cleanup {
      * Decide se [b] é continuação de [a]. Acontece em EPUBs convertidos de PDF, onde cada linha
      * (ou pedaço de linha) vira um parágrafo próprio, às vezes com alinhamento diferente.
      */
+    /**
+     * O último bloco de um arquivo do EPUB continua no primeiro do arquivo seguinte? (conversores
+     * dividem o livro em arquivos no meio de uma frase: "...interpretassem isso como" | "uma
+     * tentativa disfarçada..."). Títulos de capítulo nunca contam.
+     */
+    fun continuesInto(a: Block?, b: Block?): Boolean =
+        a is Block.Para && b is Block.Para && !isChapterHeading(a) && !isChapterHeading(b) && shouldMerge(a, b)
+
+    /** Junta [b] no fim de [a] (mesma regra de espaço/hífen da junção dentro de um arquivo). */
+    fun join(a: Block.Para, b: Block.Para): Block.Para = merge(a, b)
+
     private fun shouldMerge(a: Block.Para, b: Block.Para): Boolean {
         if (a.kind !in MERGEABLE || b.kind !in MERGEABLE) return false
         val at = a.text.trimEnd()

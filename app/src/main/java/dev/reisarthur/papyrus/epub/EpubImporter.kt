@@ -53,6 +53,22 @@ class EpubImporter(private val epubFile: File, private val outDir: File, private
                 val formatter = EpubFormatter(css) { src -> image(resolve(baseDir, src)) }
                 val chapter = formatter.format(html, "Capítulo ${chapters.size + 1}")
                 if (chapter.blocks.isEmpty()) return@forEachIndexed
+                // arquivo que começa no meio da frase do anterior: vira continuação dele (mesmo
+                // capítulo), senão a frase ficava partida com uma página em branco no meio
+                val prev = chapters.lastOrNull()
+                if (prev != null && Cleanup.continuesInto(prev.blocks.last(), chapter.blocks.first())) {
+                    val base = prev.blocks.size - 1 // o 1º bloco deste arquivo vira o último do anterior
+                    val joined = Chapter(prev.title, prev.blocks.dropLast(1) +
+                        Cleanup.join(prev.blocks.last() as Block.Para, chapter.blocks.first() as Block.Para) +
+                        chapter.blocks.drop(1))
+                    val index = chapters.lastIndex
+                    chapters[index] = joined
+                    chapterIndexByPath[item.path] = index
+                    anchorBlocks["${item.path}#"] = base
+                    formatter.anchors.forEach { (id, block) -> anchorBlocks["${item.path}#$id"] = base + block }
+                    joined.save(File(outDir, "ch_$index.json"))
+                    return@forEachIndexed
+                }
                 val index = chapters.size
                 chapterIndexByPath[item.path] = index
                 formatter.anchors.forEach { (id, block) -> anchorBlocks["${item.path}#$id"] = block }
@@ -136,7 +152,9 @@ class EpubImporter(private val epubFile: File, private val outDir: File, private
         val entries = raw.mapNotNull { (title, href, level) ->
             val path = href.substringBefore('#')
             val chapter = chapterByPath[path] ?: return@mapNotNull null
-            val block = if ('#' in href) anchorBlocks[href] ?: 0 else 0
+            // arquivo juntado ao anterior: começa no meio do capítulo ("path#" guarda onde)
+            val fileStart = anchorBlocks["$path#"] ?: 0
+            val block = if ('#' in href) anchorBlocks[href] ?: fileStart else fileStart
             val starts = blockStarts.getOrPut(chapter) { chapters[chapter].assemble().second }
             val offset = starts.getOrElse(block) { 0 }
             TocEntry(title.ifBlank { chapters[chapter].title }, level, Locator(chapter, offset))
