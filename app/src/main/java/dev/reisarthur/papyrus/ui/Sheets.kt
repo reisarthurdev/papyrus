@@ -30,8 +30,6 @@ class M3Alert(private val activity: Activity, private val dark: Boolean) {
     private var title: CharSequence? = null
     private var message: CharSequence? = null
     private var content: View? = null
-    private var items: Array<String>? = null
-    private var itemAction: DialogAction? = null
     private val buttons = ArrayList<Triple<Int, String, DialogAction?>>()
     private var onDismiss: (() -> Unit)? = null
     private var focusView: android.widget.EditText? = null
@@ -42,7 +40,6 @@ class M3Alert(private val activity: Activity, private val dark: Boolean) {
     fun setTitle(t: CharSequence) = apply { title = t }
     fun setMessage(m: CharSequence) = apply { message = m }
     fun setView(v: View) = apply { content = v }
-    fun setItems(list: Array<String>, action: DialogAction) = apply { items = list; itemAction = action }
     fun setPositiveButton(label: String, action: DialogAction?) = apply { buttons += Triple(DialogInterface.BUTTON_POSITIVE, label, action) }
     fun setNegativeButton(label: String, action: DialogAction?) = apply { buttons += Triple(DialogInterface.BUTTON_NEGATIVE, label, action) }
     fun setNeutralButton(label: String, action: DialogAction?) = apply { buttons += Triple(DialogInterface.BUTTON_NEUTRAL, label, action) }
@@ -67,13 +64,6 @@ class M3Alert(private val activity: Activity, private val dark: Boolean) {
             body.addView(a.text(it, 14.5f, colors.onSurfaceVariant).apply {
                 setPadding(a.dp(24), 0, a.dp(24), a.dp(8))
                 setLineSpacing(0f, 1.2f)
-            })
-        }
-        items?.forEachIndexed { i, label ->
-            body.addView(a.text(label, 16f, colors.onSurface).apply {
-                setPadding(a.dp(24), a.dp(14), a.dp(24), a.dp(14))
-                ripple(colors.stateLayer(colors.onSurface))
-                setOnClickListener { dialog.dismiss(); itemAction?.invoke(dialog, i) }
             })
         }
         content?.let { (it.parent as? ViewGroup)?.removeView(it); body.addView(it) }
