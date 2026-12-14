@@ -80,8 +80,10 @@ class EpubContent(private val dir: File) : BookContent {
 
     private val LayoutSettings.contentLeft get() = marginPx
     private val LayoutSettings.contentWidth get() = width - marginPx * 2
-    private val LayoutSettings.contentTop get() = insetTop + (density * 30).toInt()
-    private val LayoutSettings.contentHeight get() = height - contentTop - insetBottom - (density * 40).toInt()
+    // margens de cima e de baixo enxutas (o número da página fica logo abaixo do texto): cabe uma
+    // linha a mais por página do que antes
+    private val LayoutSettings.contentTop get() = insetTop + (density * 14).toInt()
+    private val LayoutSettings.contentHeight get() = height - contentTop - insetBottom - (density * 26).toInt()
 
     // ---------------- Paginação ----------------
 
@@ -170,6 +172,18 @@ class EpubContent(private val dir: File) : BookContent {
         return out
     }
 
+    /**
+     * Fim visível da linha: sem o espaço extra do espaçamento entre linhas, que o StaticLayout põe
+     * embaixo de cada linha. Na última linha da página esse espaço só ocupava lugar.
+     */
+    private fun inkBottom(layout: StaticLayout, line: Int): Float {
+        val bottom = layout.getLineBottom(line).toFloat()
+        val mult = layout.spacingMultiplier
+        if (mult <= 1f) return bottom
+        val height = bottom - layout.getLineTop(line)
+        return bottom - height * (mult - 1f) / mult
+    }
+
     private fun paginate(chapter: Int, layout: StaticLayout, s: LayoutSettings, breaks: Set<Int>): List<Page> {
         val out = ArrayList<Page>()
         val maxH = s.contentHeight
@@ -180,7 +194,7 @@ class EpubContent(private val dir: File) : BookContent {
         while (line < lineCount) {
             val top = layout.getLineTop(line)
             var end = line
-            while (end < lineCount && layout.getLineBottom(end) - top <= maxH) {
+            while (end < lineCount && inkBottom(layout, end) - top <= maxH) {
                 // começo de capítulo: fecha a página aqui, ele abre a próxima
                 if (end > line && layout.getLineStart(end) in breaks) break
                 end++
@@ -195,7 +209,7 @@ class EpubContent(private val dir: File) : BookContent {
 
     /** Só o que muda a quebra de páginas do EPUB (tema e zoom do PDF não entram). */
     private fun epubKey(s: LayoutSettings) =
-        s.copy(theme = ReaderTheme.LIGHT, pdfInvert = false).paginationKey() + "|f6"
+        s.copy(theme = ReaderTheme.LIGHT, pdfInvert = false).paginationKey() + "|f7"
 
     private fun cacheFile(key: String) = File(dir, "pages_${Integer.toHexString(key.hashCode())}.cache")
 
@@ -397,7 +411,7 @@ class EpubContent(private val dir: File) : BookContent {
         chromePaint.color = s.theme.secondaryText
         chromePaint.typeface = Fonts.regular
         chromePaint.textAlign = Paint.Align.CENTER
-        canvas.drawText("${page + 1}", s.width / 2f, s.height - s.insetBottom - s.density * 16, chromePaint)
+        canvas.drawText("${page + 1}", s.width / 2f, s.height - s.insetBottom - s.density * 9, chromePaint)
 
         val r = renderFor(page, s) ?: return
         if (r.endLine <= r.firstLine) return

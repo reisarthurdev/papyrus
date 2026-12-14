@@ -16,7 +16,7 @@ object BookmarkRibbon {
     /** [drop] vai de 0 (escondida acima da tela) a 1 (no lugar). */
     fun path(screenWidth: Int, insetTop: Int, density: Float, drop: Float = 1f): Path {
         val w = density * 22
-        val h = density * 40
+        val h = density * 30 // curta: o texto agora começa mais perto do topo
         val right = screenWidth - density * 28
         // drop = 0: totalmente acima da tela, mesmo com notch
         val top = insetTop - (h + insetTop) * (1 - drop)
