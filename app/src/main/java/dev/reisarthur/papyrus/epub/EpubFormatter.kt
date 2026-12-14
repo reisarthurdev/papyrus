@@ -286,7 +286,7 @@ class EpubFormatter(
          * Marca gravada junto do livro formatado. Muda quando o formatador muda de um jeito que
          * pede refazer os livros já importados (v2: blocos "display: inline" do CSS; v3: cada linha de tabela é um parágrafo).
          */
-        const val FORMAT_MARKER = "epub.v6" // v6: arquivo que continua a frase do anterior vira parte dele
+        const val FORMAT_MARKER = "epub.v7" // v7: "CAPÍTULO N" logo depois de um sumário impresso também abre página
 
         /** Parágrafos que são só um separador de ficha técnica. */
         private val DIVIDERS = setOf("|", "│", "¦")
@@ -366,10 +366,16 @@ internal object Cleanup {
             if (i == 0 || b !is Block.Para) return@mapIndexed b
             // vários "Capítulo N - ..." seguidos é um sumário escrito no texto, não começo de capítulo
             val inList = looksLikeHeading(blocks.getOrNull(i - 1)) || looksLikeHeading(blocks.getOrNull(i + 1))
-            val start = b.kind == Block.Kind.H1 || (isHeading(b) && !inList)
+            // "CAPÍTULO 8" sozinho (sem título junto) nunca é item de sumário, mesmo colado nele
+            val bare = BARE_HEADING.matches(b.text.trim())
+            val start = b.kind == Block.Kind.H1 || (isHeading(b) && (bare || !inList))
             if (start) b.copy(flags = b.flags or Block.PAGE_BREAK) else b
         }
     }
+
+    private val BARE_HEADING = Regex(
+        "(?iu)(cap[íi]tulo|chapter|parte|part|livro)\\s+([0-9]+|[ivxlcdm]+|um|dois|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|primeiro|segundo|terceiro)",
+    )
 
     /** "CAPÍTULO 8", "Parte II"... curto, sozinho no parágrafo. */
     private fun isChapterHeading(b: Block.Para) = b.text.trim().let { it.length <= 60 && CHAPTER_HEADING.matches(it) }

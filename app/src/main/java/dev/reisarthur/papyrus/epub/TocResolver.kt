@@ -30,9 +30,22 @@ class TocResolver(private val chapters: List<Chapter>) {
             val starts = chapter.assemble().second
             chapter.blocks.forEachIndexed { i, b ->
                 if (b is Block.Para && b.text.length <= 140) {
-                    val heading = b.kind == Block.Kind.H1 || b.kind == Block.Kind.H2 || b.kind == Block.Kind.H3
+                    val chapterStart = b.flags and Block.PAGE_BREAK != 0
+                    val heading = chapterStart || b.kind == Block.Kind.H1 || b.kind == Block.Kind.H2 || b.kind == Block.Kind.H3
                     val text = normTitle(b.text)
                     if (text.length >= 2) candidates += Candidate(Locator(c, starts[i]), text, heading)
+                    // título em várias linhas ("CAPÍTULO 8" / "A ilha perfeita" / "ANSELMO E AQUINO"),
+                    // enquanto o sumário diz tudo junto ("Capítulo 8 - A ilha perfeita (Anselmo e
+                    // Aquino)"): o começo de capítulo também vale somado às 1 ou 2 linhas seguintes
+                    if (chapterStart) {
+                        var joined = text
+                        for (k in i + 1..minOf(i + 2, chapter.blocks.lastIndex)) {
+                            val next = chapter.blocks[k] as? Block.Para ?: break
+                            if (next.text.length > 140) break
+                            joined += " " + normTitle(next.text)
+                            candidates += Candidate(Locator(c, starts[i]), joined, true)
+                        }
+                    }
                 }
             }
         }
